@@ -1,74 +1,27 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>KISAAN OS | Plant Shift Roster</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1a4d2a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kisaan Roster">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Kisaan Shift Roster</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="shell">
-    
-    <!-- Top System Bar -->
-    <header class="app-header">
-      <div class="brand-section">
-        <h1 id="appHeaderTitle">KISAAN PRODUCTION OS <span class="version-pill">ENTERPRISE</span></h1>
-        <p id="appHeaderSubtitle">High-precision dairy floor deployment & A4 WhatsApp roster dispatch</p>
-      </div>
-      <div class="sync-badge">
-        <div class="sync-dot"></div>
-        <span id="syncText">DB Connected</span>
-      </div>
-    </header>
-
-    <!-- Floor Actions & Filters -->
-    <section class="toolbar-card">
-      <div class="date-selector-group">
-        <label for="rosterDate">Shift Target Date</label>
-        <input type="date" id="rosterDate">
-      </div>
-      <div class="btn-group">
-        <button class="btn btn-secondary" onclick="loadSavedForDate()">Load Active Roster</button>
-        <button class="btn btn-secondary" onclick="copyPreviousDay()">⎘ Copy Prior Day</button>
-        <button class="btn btn-outline" onclick="addNewLineCard()">+ Add Custom Line</button>
-      </div>
-    </section>
-
-    <!-- Conflict Radar Alert -->
-    <div id="conflictAlert" class="conflict-card"></div>
-
-    <!-- Production Stations Board -->
-    <main id="stationsContainer"></main>
-
-    <!-- Result / Download Dialog -->
-    <section id="resultCard" class="result-card">
-      <h3>✓ A4 Shift Roster PDF Ready</h3>
-      <p id="resultFileNotice">Saved to your enterprise Google Drive folder.</p>
-      <div class="result-actions">
-        <button class="btn btn-accent" onclick="downloadLatestPdf()">↓ Download WhatsApp A4 PDF</button>
-        <a id="driveFileLink" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">Open Drive PDF</a>
-        <a id="driveFolderLink" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">Open PDF Folder</a>
-      </div>
-    </section>
-
-  </div>
-
-  <!-- Bottom Floating Command Dock -->
-  <footer class="dock-bar">
-    <div class="dock-stats">
-      <span>Floor Operators Scheduled: <span id="statStaffCount" class="stat-chip">0</span></span>
-      <span>Active Stations: <span id="statLineCount" class="stat-chip">0</span></span>
-    </div>
-    <div class="dock-actions">
-      <button id="saveRosterBtn" class="btn btn-accent" onclick="submitRoster()">
-        <span>📄 Save &amp; Generate A4 PDF</span>
-      </button>
-    </div>
-  </footer>
-
-  <datalist id="dutyOptions"></datalist>
-
+  <div id="app"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modalRoot"></div>
+  <noscript>This app needs JavaScript.</noscript>
   <script src="config.js"></script>
+  <script src="version.js"></script>
+  <script src="pdf.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
