@@ -3,58 +3,69 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>KISAAN Shift & Duty Roster Builder</title>
+  <title>KISAAN OS | Plant Shift Roster</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="container">
-    <div class="topbar">
-      <div>
-        <h1 id="appTitle">KISAAN Shift &amp; Duty Roster Builder</h1>
-        <p id="appSubtitle">Assign shift start times &amp; duties, save to Google Drive, and generate an A4 PDF for WhatsApp</p>
+  <div class="shell">
+    
+    <!-- Top System Bar -->
+    <header class="app-header">
+      <div class="brand-section">
+        <h1 id="appHeaderTitle">KISAAN PRODUCTION OS <span class="version-pill">ENTERPRISE</span></h1>
+        <p id="appHeaderSubtitle">High-precision dairy floor deployment & A4 WhatsApp roster dispatch</p>
       </div>
-      <div id="statusBadge" class="loader">Loading data...</div>
-    </div>
-
-    <div class="toolbar">
-      <label for="rosterDate">Shift Date: </label>
-      <input type="date" id="rosterDate">
-      <button class="btn btn-secondary" onclick="loadSavedForDate()">Load Saved Date</button>
-      <button class="btn btn-outline" onclick="copyPreviousDay()">Copy Previous Day</button>
-    </div>
-
-    <div id="conflictBanner" class="conflict-note"></div>
-
-    <div class="card">
-      <div class="grid-header">
-        <div>Production Line / Shift</div>
-        <div>Start Time</div>
-        <div>Staff Member</div>
-        <div>Assigned Duty (Work to Do)</div>
-        <div></div>
+      <div class="sync-badge">
+        <div class="sync-dot"></div>
+        <span id="syncText">DB Connected</span>
       </div>
+    </header>
 
-      <div id="rowsContainer"></div>
-
-      <div class="footer-actions">
-        <button class="btn btn-secondary" onclick="addRow()">+ Add Staff Row</button>
-        <button id="generateBtn" class="btn btn-accent" onclick="submitRoster()">Save &amp; Generate A4 PDF</button>
+    <!-- Floor Actions & Filters -->
+    <section class="toolbar-card">
+      <div class="date-selector-group">
+        <label for="rosterDate">Shift Target Date</label>
+        <input type="date" id="rosterDate">
       </div>
-    </div>
-
-    <div id="resultBox" class="result-box">
-      <h3>A4 PDF Roster Ready!</h3>
-      <p id="resultText">Saved to your Google Drive folder.</p>
-      <div class="result-links">
-        <button class="btn btn-primary" onclick="downloadLatestPdf()">Download A4 PDF (For WhatsApp / Print)</button>
-        <a id="driveFileLink" class="btn btn-outline" target="_blank" rel="noopener noreferrer">Open PDF in Google Drive</a>
-        <a id="driveFolderLink" class="btn btn-outline" target="_blank" rel="noopener noreferrer">Open Drive Folder</a>
+      <div class="btn-group">
+        <button class="btn btn-secondary" onclick="loadSavedForDate()">Load Active Roster</button>
+        <button class="btn btn-secondary" onclick="copyPreviousDay()">⎘ Copy Prior Day</button>
+        <button class="btn btn-outline" onclick="addNewLineCard()">+ Add Custom Line</button>
       </div>
-    </div>
+    </section>
+
+    <!-- Conflict Radar Alert -->
+    <div id="conflictAlert" class="conflict-card"></div>
+
+    <!-- Production Stations Board -->
+    <main id="stationsContainer"></main>
+
+    <!-- Result / Download Dialog -->
+    <section id="resultCard" class="result-card">
+      <h3>✓ A4 Shift Roster PDF Ready</h3>
+      <p id="resultFileNotice">Saved to your enterprise Google Drive folder.</p>
+      <div class="result-actions">
+        <button class="btn btn-accent" onclick="downloadLatestPdf()">↓ Download WhatsApp A4 PDF</button>
+        <a id="driveFileLink" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">Open Drive PDF</a>
+        <a id="driveFolderLink" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">Open PDF Folder</a>
+      </div>
+    </section>
+
   </div>
 
-  <datalist id="lineOptions"></datalist>
-  <datalist id="staffOptions"></datalist>
+  <!-- Bottom Floating Command Dock -->
+  <footer class="dock-bar">
+    <div class="dock-stats">
+      <span>Floor Operators Scheduled: <span id="statStaffCount" class="stat-chip">0</span></span>
+      <span>Active Stations: <span id="statLineCount" class="stat-chip">0</span></span>
+    </div>
+    <div class="dock-actions">
+      <button id="saveRosterBtn" class="btn btn-accent" onclick="submitRoster()">
+        <span>📄 Save &amp; Generate A4 PDF</span>
+      </button>
+    </div>
+  </footer>
+
   <datalist id="dutyOptions"></datalist>
 
   <script src="config.js"></script>
