@@ -18,6 +18,16 @@
     ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
     ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
+  function drawMark(ctx, x, y, s) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s / 48, s / 48);
+    ctx.beginPath(); rr(ctx, 0, 0, 48, 48, 12); ctx.clip();
+    ctx.fillStyle = '#14532d'; ctx.fillRect(0, 0, 48, 48);
+    ctx.fillStyle = '#1d6b3a'; ctx.beginPath(); ctx.arc(40, 6, 22, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fill(new Path2D('M24 8c5.2 7 9.5 11.6 9.5 17.4a9.5 9.5 0 0 1-19 0C14.5 19.6 18.8 15 24 8Z'));
+    ctx.strokeStyle = '#14532d'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.stroke(new Path2D('M24 20v17M24 28c3.2-.6 5.2-2.2 6.2-4.8'));
+    ctx.fillStyle = '#c8923a'; ctx.beginPath(); ctx.arc(35.5, 35.5, 3, 0, 7); ctx.fill();
+    ctx.restore();
+  }
   function wrap(ctx, text, maxW) {
     const words = String(text).split(/\s+/).filter(Boolean); const out = []; let cur = '';
     words.forEach(w => { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width <= maxW || !cur) cur = t; else { out.push(cur); cur = w; } });
@@ -26,15 +36,24 @@
 
   async function build(opts) {
     const { date, slots, settings, longDate } = opts;
-    const logo = await loadImg('assets/kisaan-logo.jpg') || await loadImg('assets/icon-192.png');
+    const logo = await loadImg('assets/kisaan-logo.jpg');
     const staffed = slots.filter(s => s.staff.length);
     const lineNames = []; (opts.lineOrder || []).forEach(l => { if (staffed.some(s => s.line === l)) lineNames.push(l); });
     staffed.forEach(s => { if (lineNames.indexOf(s.line) < 0) lineNames.push(s.line); });
-    const people = new Set(); staffed.forEach(s => s.staff.forEach(n => people.add(n.toLowerCase())));
+    const people = new Set(); staffed.forEach(s => s.staff.forEach(x => people.add(x.name.toLowerCase())));
 
     const pages = []; let cv, ctx, y, pageTop;
     const FOOT = 120, LIMIT = H - M - FOOT;
 
+    function noteBox(text) {
+      ctx.font = '500 27px ' + FONT;
+      const lines = []; text.split(/\n/).forEach(par => wrap(ctx, par, CW - 2 * 28).forEach(l => lines.push(l)));
+      const h = 58 + lines.length * 37 + 22;
+      ctx.fillStyle = '#fff8e1'; rr(ctx, M, y, CW, h, 16); ctx.fill(); ctx.strokeStyle = '#f0cf7a'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = '#8a5a00'; ctx.font = '800 22px ' + FONT; ctx.fillText('NOTE FOR ALL STAFF', M + 28, y + 40);
+      ctx.fillStyle = C.ink; ctx.font = '500 27px ' + FONT; lines.forEach((l, i) => ctx.fillText(l, M + 28, y + 80 + i * 37));
+      y += h + 30;
+    }
     function newPage() {
       cv = document.createElement('canvas'); cv.width = W; cv.height = H; ctx = cv.getContext('2d');
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.textBaseline = 'alphabetic';
@@ -46,6 +65,7 @@
     function header() {
       const logoH = 112; let tx = M;
       if (logo) { const lw = logo.width * (logoH / logo.height); ctx.save(); rr(ctx, M, y, lw, logoH, 16); ctx.clip(); ctx.drawImage(logo, M, y, lw, logoH); ctx.restore(); tx = M + lw + 28; }
+      else { drawMark(ctx, M, y, logoH); tx = M + logoH + 28; }
       ctx.fillStyle = C.ink; ctx.textAlign = 'left';
       const title = String(settings.COMPANY_NAME || 'KISAAN PRODUCTION FLOOR').toUpperCase();
       ctx.font = '800 34px ' + FONT; const pillW = ctx.measureText(longDate).width + 56;
@@ -61,10 +81,12 @@
       ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke();
       ctx.fillStyle = C.green; ctx.textAlign = 'center'; ctx.fillText(longDate, px + dw / 2, y + 38);
       ctx.textAlign = 'right'; ctx.fillStyle = C.muted; ctx.font = '600 26px ' + FONT;
-      ctx.fillText('Operators: ' + people.size + '   |   Lines: ' + lineNames.length, W - M, y + 94);
+      ctx.fillText('Operators: ' + people.size + '   |   Lines: ' + lineNames.length, W - M, y + 88);
+      if (opts.plannedBy) { ctx.fillStyle = C.green; ctx.font = '700 26px ' + FONT; ctx.fillText('Planned by: ' + opts.plannedBy, W - M, y + 124); }
       ctx.textAlign = 'left';
-      y += logoH + 26;
-      ctx.fillStyle = C.green; ctx.fillRect(M, y, CW, 6); y += 40;
+      y += logoH + 40;
+      ctx.fillStyle = C.green; ctx.fillRect(M, y, CW, 6); y += 34;
+      if (opts.note && opts.note.trim()) noteBox(opts.note.trim());
     }
     function miniHeader() {
       ctx.fillStyle = C.green; ctx.font = '800 32px ' + FONT; ctx.textAlign = 'left';
@@ -80,22 +102,22 @@
     cx.sign.w = M + CW - cx.sign.x;
     const PAD = 20, BANNER = 74, THEAD = 56;
 
-    function measureRow(s) {
-      ctx.font = '600 27px ' + FONT;
+    function measureRow(r0) {
+      const s = r0.s; ctx.font = '700 27px ' + FONT;
       // operator chips layout
       const chipH = 50, gap = 10, maxW = cx.ops.w - 2 * PAD; let cxp = 0, cyp = 0; const chips = [];
-      s.staff.forEach(n => {
+      r0.names.forEach(n => {
         const w = Math.min(ctx.measureText(n).width + 32, maxW);
         if (cxp + w > maxW && cxp > 0) { cxp = 0; cyp += chipH + gap; }
         chips.push({ n, x: cxp, y: cyp, w }); cxp += w + gap;
       });
       const opsH = cyp + chipH;
       ctx.font = '500 27px ' + FONT;
-      const dutyLines = wrap(ctx, s.duty || '', cx.duty.w - 2 * PAD);
+      const dutyLines = wrap(ctx, r0.task || '', cx.duty.w - 2 * PAD);
       const dutyH = dutyLines.length * 36;
-      const timeH = s.end ? 76 : 40;
+      const timeH = r0.first ? (s.end ? 76 : 40) : 0;
       const h = Math.max(opsH, dutyH, timeH, 52) + 2 * 20;
-      return { s, chips, dutyLines, h };
+      return { s, chips, dutyLines, h, first: r0.first, count: r0.names.length };
     }
 
     function drawBanner(name, meta, contd) {
@@ -120,8 +142,8 @@
     function drawRow(r, idx) {
       ctx.fillStyle = idx % 2 ? C.zebra : '#fff'; ctx.fillRect(M, y, CW, r.h);
       // time
-      ctx.fillStyle = C.ink; ctx.font = '800 31px ' + FONT; ctx.fillText(fmt12(r.s.start), cx.time.x + PAD, y + 20 + 31);
-      if (r.s.end) { ctx.fillStyle = C.muted; ctx.font = '600 25px ' + FONT; ctx.fillText('to ' + fmt12(r.s.end), cx.time.x + PAD, y + 20 + 31 + 38); }
+      if (r.first) { ctx.fillStyle = C.ink; ctx.font = '800 31px ' + FONT; ctx.fillText(fmt12(r.s.start), cx.time.x + PAD, y + 20 + 31); }
+      if (r.first && r.s.end) { ctx.fillStyle = C.muted; ctx.font = '600 25px ' + FONT; ctx.fillText('to ' + fmt12(r.s.end), cx.time.x + PAD, y + 20 + 31 + 38); }
       // operators
       r.chips.forEach(c => {
         const bx = cx.ops.x + PAD + c.x, by = y + 20 + c.y;
@@ -144,9 +166,14 @@
 
     newPage();
     lineNames.forEach(name => {
-      const rows = staffed.filter(s => s.line === name).sort((a, b) => (a.start || '').localeCompare(b.start || '')).map(measureRow);
-      const total = rows.reduce((n, r) => n + r.s.staff.length, 0);
-      const meta = rows.length + ' slot' + (rows.length > 1 ? 's' : '') + '  •  ' + total + ' operator' + (total > 1 ? 's' : '');
+      const lineSlots = staffed.filter(s => s.line === name).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+      const rows = [];
+      lineSlots.forEach(s => {
+        const groups = []; s.staff.forEach(x => { const t = x.task || s.def || ''; let g = groups.find(q => q.task === t); if (!g) { g = { task: t, names: [] }; groups.push(g); } g.names.push(x.name); });
+        groups.forEach((g, i) => rows.push(measureRow({ s: s, task: g.task, names: g.names, first: i === 0 })));
+      });
+      const total = lineSlots.reduce((n, s) => n + s.staff.length, 0);
+      const meta = lineSlots.length + ' slot' + (lineSlots.length > 1 ? 's' : '') + '  •  ' + total + ' operator' + (total > 1 ? 's' : '');
       let i = 0, first = true;
       while (i < rows.length) {
         if (y + BANNER + THEAD + rows[i].h > LIMIT && y > pageTop) newPage();
