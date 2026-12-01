@@ -34,7 +34,8 @@
     down: 'M6 9l6 6 6-6',
     up: 'M6 15l6-6 6 6',
     share: 'M12 3v12M7 10l5 5 5-5M5 21h14',
-    check: 'M5 12l5 5L20 7'
+    check: 'M5 12l5 5L20 7',
+    cal: 'M3 5h18v16H3zM3 9h18M8 3v4M16 3v4'
   };
   const svg = (n, cls) => '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ICON[n] + '"/></svg>';
 
@@ -112,12 +113,39 @@
       '<div class="sb">' + body + '</div>' +
       (foot ? '<div class="sf">' + foot + '</div>' : '') + '</div>';
     document.body.classList.add('noscroll');
+    if (!S.sheetLayer) { S.sheetLayer = true; pushLayer('sheet'); }
   }
-  function closeSheet() {
+
+  /* Android back button: every open sheet and the editor use one history step, so back closes them, not the app. */
+  function pushLayer(kind) { try { history.pushState({ kr: kind }, ''); } catch (_) { } }
+  function leaveLayers(n) { if (n > 0) { S.skipPop = true; try { history.go(-n); } catch (_) { S.skipPop = false; } } }
+
+  function closeSheetDom() {
     const r = $('#modalRoot'); if (r) r.innerHTML = '';
     document.body.classList.remove('noscroll');
     if (S.onClose) { const f = S.onClose; S.onClose = null; f(); }
     if (S.view === 'edit' && S.ed) renderEditor();
+  }
+  function closeSheet() {
+    if (S.sheetLayer) { S.sheetLayer = false; leaveLayers(1); }
+    closeSheetDom();
+  }
+  /* A sheet that hands over to the editor: its history step becomes the editor's step. */
+  function enterEdit() {
+    const fromSheet = S.sheetLayer;
+    S.sheetLayer = false; S.view = 'edit';
+    if (fromSheet) { try { history.replaceState({ kr: 'edit' }, ''); } catch (_) { } }
+    else if (!S.editLayer) pushLayer('edit');
+    S.editLayer = true;
+  }
+  /* Leave the editor (and any sheet on top) and go to the home page. */
+  function leaveEditor() {
+    const n = (S.sheetLayer ? 1 : 0) + (S.editLayer ? 1 : 0);
+    S.sheetLayer = false; S.editLayer = false;
+    S.ed = null; S.view = 'app'; S.tab = 'home';
+    closeSheetDom();
+    leaveLayers(n);
+    render(); loadDays();
   }
   function confirmBox(title, msg, okLabel, onOk, danger) {
     openSheet(title, '<p class="muted">' + esc(msg) + '</p>',
@@ -196,7 +224,7 @@
   /* ---------- shell ---------- */
   function topbar(title, left, right) {
     return '<header class="topbar">' +
-      (left ? left : '<span class="av-btn" aria-hidden="true">' + '<img src="assets/icon-192.png" alt="" width="34" height="34"></span>') +
+      (left ? left : '<img class="brand" src="assets/kisaan-logo.jpg" alt="Kisaan">') +
       '<div class="ttl">' + title + '</div>' +
       '<div class="tb-r">' + (right || '') + '</div></header>';
   }
@@ -227,33 +255,17 @@
   /* ---------- home: week strip, day rosters ---------- */
   function viewHome() {
     const d = S.date, list = S.days[d] || [];
-    const week = [];
-    for (let i = -3; i <= 3; i++) week.push(addDays(d, i));
-    const strip = '<div class="week">' +
-      '<button class="wn" data-act="weekShift" data-n="-7" aria-label="Previous week">' + svg('back') + '</button>' +
-      week.map(x => {
-        const dd = parseYmd(x);
-        return '<button class="day' + (x === d ? ' on' : '') + (x === TODAY() ? ' today' : '') + '" data-act="pickDay" data-d="' + x + '">' +
-          '<small>' + dd.toLocaleDateString('en-GB', { weekday: 'short' }) + '</small><b>' + dd.getDate() + '</b>' +
-          ((S.days[x] || []).length ? '<span class="dot"></span>' : '') + '</button>';
-      }).join('') +
-      '<button class="wn" data-act="weekShift" data-n="7" aria-label="Next week" style="transform:rotate(180deg)">' + svg('back') + '</button></div>';
-
-    const hero = '<section class="hero"><div class="hi">Hello, ' + esc(S.user) + '</div>' +
-      '<div class="big">' + esc(longDate(d)) + '</div>' +
-      '<div class="sub">' + (list.length ? list.length + (list.length > 1 ? ' rosters' : ' roster') + ' for this day' : 'No roster yet for this day') + '</div>' +
-      '<label class="chip" style="margin-top:10px">Pick a date <input type="date" value="' + d + '" data-in="pickDate" style="margin-left:8px;border:0;background:transparent;font:inherit;color:inherit"></label></section>';
-
     const cards = list.length ? list.map(r =>
       '<div class="rcard"><div class="t"><b>' + esc(r.title || 'Roster') + '</b><span class="chip">' + r.shifts + ' shifts</span></div>' +
-      '<div class="m">' + r.staff + ' people · planned by ' + esc(r.plannedBy || '—') + (r.savedAt ? ' · saved ' + esc(String(r.savedAt).slice(11, 16)) : '') + '</div>' +
-      '<div class="acts"><button class="btn sm" data-act="openRoster" data-id="' + esc(r.id) + '">Open &amp; edit</button></div></div>').join('')
-      : '<div class="empty"><h3>Nothing planned yet</h3><p class="muted">Create the shifts for this day, then add people and their tasks.</p></div>';
-
-    return '<div class="wrap">' + topbar('Shift roster') + strip + hero +
-      '<div class="sec-h"><h2>Rosters for this day</h2></div>' + cards +
-      '<div style="margin-top:14px"><button class="btn primary block" data-act="newRoster">' + svg('plus') + ' New roster</button></div>' +
-      '</div>';
+      '<div class="m">' + r.staff + ' people · ' + esc(r.plannedBy || '—') + '</div>' +
+      '<button class="btn sm ghost" data-act="openRoster" data-id="' + esc(r.id) + '">Open &amp; edit</button></div>').join('')
+      : '<div class="empty"><h3>Nothing planned yet</h3><p class="muted">Tap New roster to plan this day.</p></div>';
+    return '<div class="wrap"><header class="topbar"><img class="brand" src="assets/kisaan-logo.jpg" alt="Kisaan">' +
+      '<div class="ttl">Shift roster<small>Hello, ' + esc(S.user) + '</small></div></header>' +
+      '<label class="datechip">' + svg('cal') + '<span>' + esc(longDate(d)) + '</span>' +
+      '<input class="dinput" type="date" value="' + d + '" data-in="pickDate" aria-label="Pick a date"></label>' +
+      '<div class="sec-h"><h2>Rosters</h2></div>' + cards +
+      '<button class="btn primary block" style="margin-top:14px" data-act="newRoster">' + svg('plus') + ' New roster</button></div>';
   }
 
   async function loadDays() {
@@ -300,31 +312,31 @@
   }
 
   function startBlank() {
-    closeSheet();
-    S.ed = blankDraft(S.date); S.view = 'edit'; render();
+    closeSheetDom();
+    S.ed = blankDraft(S.date); enterEdit(); render();
   }
 
   async function startTpl(name) {
-    closeSheet();
+    closeSheetDom();
     try {
       const j = await api('templateGet', { name: name });
       const d = blankDraft(S.date);
       d.title = name + ' · ' + shortDate(S.date);
       d.shifts = j.shifts || [];
-      S.ed = d; S.view = 'edit'; render();
+      S.ed = d; enterEdit(); render();
     } catch (e) { handleErr(e); }
   }
 
   async function openRoster(id) {
-    closeSheet();
+    closeSheetDom();
     const cached = store.get('r.' + id);
-    if (cached) { S.ed = fromRoster(cached); S.view = 'edit'; render(); }
+    if (cached) { S.ed = fromRoster(cached); enterEdit(); render(); }
     else { S.ed = null; progressive(); }
     try {
       const j = await api('roster', { id: id });
       store.set('r.' + id, j.roster);
       if (S.ed && S.ed.dirty) return;          // do not overwrite edits in progress
-      S.ed = fromRoster(j.roster); S.view = 'edit'; render();
+      S.ed = fromRoster(j.roster); enterEdit(); render();
     } catch (e) { handleErr(e); }
   }
 
@@ -356,30 +368,27 @@
   }
 
   function renderEditor() {
-    const d = S.ed;
-    const ttl = '<input class="ed-title" data-in="title" value="' + esc(d.title) + '" aria-label="Roster title">';
-    const right = '<span class="muted" style="font-size:12px">' + (d.dirty ? 'Unsaved' : 'Saved') + '</span>';
-    const left = '<button class="icon-btn" data-act="backHome" aria-label="Back">' + svg('back') + '</button>';
-    const people = uniquePeople(d);
+    const d = S.ed, people = uniquePeople(d);
     const offHtml = d.off.length
       ? '<div class="chips">' + d.off.map((o, k) => '<span class="chip warn">' + esc(o.name) + (o.reason ? ' · ' + esc(o.reason) : '') + ' <button class="icon-btn" data-act="removeOff" data-k="' + k + '" aria-label="Remove">' + svg('close') + '</button></span>').join('') + '</div>'
-      : '<p class="muted">No one marked as not on duty.</p>';
-    const emptyShifts = '<div class="empty"><h3>No shifts yet</h3><p class="muted">Add a shift (line and time), then add the people and their tasks.</p></div>';
-
-    $('#app').innerHTML = '<div class="wrap editor">' + topbar(ttl, left, right) +
-      '<div class="chips" style="margin:8px 0 12px"><label class="chip">' + esc(longDate(d.date)) +
-      ' <input type="date" value="' + d.date + '" data-in="edDate" aria-label="Roster date" style="border:0;background:transparent;font:inherit;color:inherit;margin-left:6px"></label>' +
-      '<span class="chip">' + d.shifts.length + ' shifts</span><span class="chip">' + people + ' people</span></div>' +
+      : '<p class="muted">Nobody marked.</p>';
+    const emptyShifts = '<div class="empty"><h3>No shifts yet</h3><p class="muted">Tap Add shift, pick the line and time, then add people.</p></div>';
+    $('#app').innerHTML = '<div class="wrap">' +
+      '<header class="topbar"><button class="icon-btn" data-act="backHome" aria-label="Back">' + svg('back') + '</button>' +
+      '<div class="ttl"><input class="ed-title" data-in="title" value="' + esc(d.title) + '" aria-label="Roster title"></div>' +
+      '<div class="tb-r">' + (d.dirty ? 'Not saved' : 'Saved') + '</div></header>' +
+      '<label class="datechip">' + svg('cal') + '<span>' + esc(longDate(d.date)) + '</span>' +
+      '<input class="dinput" type="date" value="' + d.date + '" data-in="edDate" aria-label="Roster date"></label>' +
+      '<p class="muted" style="margin:0 0 4px">' + d.shifts.length + ' shifts · ' + people + ' people</p>' +
       '<div class="sec-h"><h2>Shifts</h2><button class="btn sm primary" data-act="addShift">' + svg('plus') + ' Add shift</button></div>' +
       (d.shifts.length ? d.shifts.map((s, i) => shiftCard(s, i)).join('') : emptyShifts) +
-      '<div class="sec-h" style="margin-top:14px"><h2>Not on duty</h2><button class="btn sm" data-act="addOff">+ Mark someone</button></div>' + offHtml +
-      '<div class="note"><div class="h">Note for staff (shown at the bottom of the PDF)</div>' +
+      '<div class="sec-h" style="margin-top:12px"><h2>Not on duty</h2><button class="btn sm ghost" data-act="addOff">+ Mark</button></div>' + offHtml +
+      '<div class="note"><div class="h">Note for staff (bottom of the PDF)</div>' +
       '<textarea data-in="note" rows="3" maxlength="600" aria-label="Note for staff">' + esc(d.note) + '</textarea></div>' +
+      '<div style="text-align:center"><button class="link" data-act="saveTpl">Save as template</button></div>' +
       '</div>' +
-      '<div class="dock"><div class="by">' + people + ' people · ' + d.shifts.length + ' shifts</div>' +
-      '<button class="btn line" data-act="saveTpl">Template</button>' +
-      '<button class="btn ghost" data-act="saveOnly">Save</button>' +
-      '<button class="btn primary" data-act="savePdf">Save &amp; PDF</button></div>';
+      '<div class="dock"><button class="btn ghost" data-act="saveOnly">Save</button>' +
+      '<button class="btn primary" data-act="savePdf">' + svg('share') + ' Save &amp; PDF</button></div>';
   }
 
   function chipList(list) { return list.length ? '<div class="chips">' + list.map(t => '<span class="chip">' + esc(t) + '</span>').join('') + '</div>' : ''; }
@@ -413,27 +422,53 @@
   function addShift() { shiftSheet(-1); }
   function editShift(i) { shiftSheet(i); }
 
-  function shiftSheet(i) {
-    const lines = S.boot.lines || [];
-    const sh = i >= 0 ? S.ed.shifts[i] : { line: lines[0] || '', start: '06:00', end: '14:00' };
+  /* One row per shift. A new shift is added from the same popup, so several can be made at once. */
+  function shRowHtml(lines, sh) {
     const opts = lines.map(l => '<option' + (l === sh.line ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
-    const body = (lines.length ? '' : '<p class="err">No production lines yet. Add them in the Lines_Duties sheet.</p>') +
-      '<div class="field"><label for="fLine">Production line</label><select id="fLine">' + opts + '</select></div>' +
-      '<div class="times"><div class="field"><label for="fStart">Start</label><input id="fStart" type="time" value="' + esc(sh.start) + '"></div>' +
-      '<div class="field"><label for="fEnd">End</label><input id="fEnd" type="time" value="' + esc(sh.end || '') + '"></div></div>';
-    openSheet(i >= 0 ? 'Edit shift' : 'Add shift', body,
-      '<button class="btn ghost" data-act="closeSheet">Cancel</button>' +
-      '<button class="btn primary" data-cb="' + cb(() => applyShift(i)) + '">' + (i >= 0 ? 'Save shift' : 'Add shift') + '</button>');
+    return '<div class="sh-row"><div class="grid">' +
+      '<div class="field sh-line"><label>Production line</label><select class="sl">' + opts + '</select></div>' +
+      '<div class="field"><label>Start</label><input class="ss" type="time" value="' + esc(sh.start) + '"></div>' +
+      '<div class="field"><label>End</label><input class="se" type="time" value="' + esc(sh.end || '') + '"></div></div>' +
+      '<div class="sh-x"><button type="button" class="btn sm ghost" data-act="shRowDel">Remove</button></div></div>';
   }
 
-  function applyShift(i) {
-    const line = $('#fLine').value, start = $('#fStart').value, end = $('#fEnd').value;
-    if (!line) return toast('Choose a production line', true);
-    if (!start) return toast('Enter a start time', true);
-    if (end && end <= start) return toast('End time must be after the start time', true);
-    if (i >= 0) { const sh = S.ed.shifts[i]; sh.line = line; sh.start = start; sh.end = end; }
-    else S.ed.shifts.push({ line: line, start: start, end: end, tasks: [], staff: [] });
+  function shiftSheet(i) {
+    const lines = S.boot.lines || [];
+    if (!lines.length) return toast('No production lines yet. Add them in the Lines_Duties sheet.', true);
+    const editing = i >= 0;
+    const first = editing ? S.ed.shifts[i] : { line: lines[0], start: '06:00', end: '14:00' };
+    const body = '<div id="shRows">' + shRowHtml(lines, first) + '</div>' +
+      (editing ? '' : '<button type="button" class="btn ghost block" data-act="shRowAdd">+ Add another shift</button>');
+    openSheet(editing ? 'Edit shift' : 'Add shifts', body,
+      '<button class="btn ghost" data-act="closeSheet">Cancel</button>' +
+      '<button class="btn primary" data-cb="' + cb(() => applyShifts(i)) + '">' + (editing ? 'Save shift' : 'Add shifts') + '</button>');
+  }
+
+  function shRowAdd() {
+    const rows = document.querySelectorAll('#shRows .sh-row');
+    const last = rows[rows.length - 1];
+    const line = last ? last.querySelector('.sl').value : '';
+    const start = last ? last.querySelector('.se').value : '';
+    const tmp = document.createElement('div');
+    tmp.innerHTML = shRowHtml(S.boot.lines || [], { line: line, start: start, end: '' });
+    document.getElementById('shRows').appendChild(tmp.firstChild);
+  }
+
+  function applyShifts(i) {
+    const rows = Array.prototype.slice.call(document.querySelectorAll('#modalRoot .sh-row'));
+    if (!rows.length) return toast('Add at least one shift', true);
+    const items = [];
+    for (const r of rows) {
+      const line = r.querySelector('.sl').value, start = r.querySelector('.ss').value, end = r.querySelector('.se').value;
+      if (!line) return toast('Choose a production line for every shift', true);
+      if (!start) return toast('Enter a start time for every shift', true);
+      if (end && end <= start) return toast('End time must be after the start time (' + line + ')', true);
+      items.push({ line: line, start: start, end: end });
+    }
+    if (i >= 0) Object.assign(S.ed.shifts[i], items[0]);
+    else items.forEach(it => S.ed.shifts.push(Object.assign({ tasks: [], staff: [] }, it)));
     S.ed.dirty = true; closeSheet(); renderEditor();
+    toast(items.length > 1 ? items.length + ' shifts added' : 'Shift saved');
   }
 
   function delShift(i) {
@@ -653,17 +688,12 @@
   }
 
   /* After Save & PDF the page goes back to a fresh home for the day. */
-  function resetFresh() {
-    S.ed = null; S.view = 'app'; S.tab = 'home';
-    closeSheet();
-    render(); loadDays();
-  }
+  function resetFresh() { leaveEditor(); }
 
   function backHome() {
-    if (S.ed && S.ed.dirty) return confirmBox('Leave without saving?', 'Your changes to this roster are not saved yet.', 'Leave', goHome, true);
-    goHome();
+    if (S.ed && S.ed.dirty) return confirmBox('Leave without saving?', 'Your changes to this roster are not saved yet.', 'Leave', leaveEditor, true);
+    leaveEditor();
   }
-  function goHome() { S.ed = null; S.view = 'app'; S.tab = 'home'; closeSheet(); render(); loadDays(); }
 
   function saveTpl() {
     const err = checkDraft();
@@ -733,8 +763,8 @@
       ? '<p class="muted">Tap a name to add them to a shift and set their tasks. New tasks can be created there too.</p>'
       : '<div class="empty"><h3>No roster for ' + esc(shortDate(S.date)) + '</h3><p class="muted">Create the shifts on Home first, then add people here.</p></div>';
     return '<div class="wrap">' + topbar('People') +
-      '<div class="chips" style="margin:8px 0 10px"><label class="chip">' + esc(longDate(S.date)) +
-      ' <input type="date" value="' + S.date + '" data-in="pickDate" aria-label="Day" style="border:0;background:transparent;font:inherit;color:inherit;margin-left:6px"></label></div>' +
+      '<label class="datechip">' + svg('cal') + '<span>' + esc(longDate(S.date)) + '</span>' +
+      '<input class="dinput" type="date" value="' + S.date + '" data-in="pickDate" aria-label="Day"></label>' +
       head +
       (S.boot.staff && S.boot.staff.length ? '<input class="search" type="search" placeholder="Search names" data-in="filter" aria-label="Search names"><div style="margin-top:8px">' + rows + '</div>' : '<p class="muted">No team members yet. Add them under More → Team.</p>') +
       '</div>';
@@ -988,7 +1018,16 @@
   /* ---------- actions (one map, used by the delegated click handler) ---------- */
   const ACT = {
     closeSheet: () => closeSheet(),
-    tab: el => { S.tab = el.dataset.t; S.view = 'app'; render(); if (S.tab === 'home') loadDays(); if (S.tab === 'people') loadFull(dayRosters().map(r => r.id)); },
+    tab: el => {
+      const was = S.tab, next = el.dataset.t;
+      if (was === 'home' && next !== 'home') pushLayer('tab');
+      else if (was !== 'home' && next === 'home') leaveLayers(1);
+      S.tab = next; S.view = 'app'; render();
+      if (S.tab === 'home') loadDays();
+      if (S.tab === 'people') loadFull(dayRosters().map(r => r.id));
+    },
+    shRowAdd: () => shRowAdd(),
+    shRowDel: el => el.closest('.sh-row').remove(),
     who: el => chooseWho(el.dataset.n),
     pinBack: () => { S.who = []; S.loginMsg = ''; S.pin = ''; renderLogin(); },
     weekShift: el => selectDate(addDays(S.date, +el.dataset.n)),
@@ -1031,13 +1070,33 @@
     signOut: () => logout('Signed out')
   };
 
+  /* Shows a spinner on the pressed button while its action runs, so the user sees the tap registered. */
+  function busyWhile(el, p) {
+    if (!el || !p || typeof p.then !== 'function') return;
+    el.classList.add('busy'); el.disabled = true;
+    const done = () => { el.classList.remove('busy'); el.disabled = false; };
+    p.then(done, done);
+  }
+
   document.addEventListener('click', e => {
     const c = e.target.closest('[data-cb]');
-    if (c) { const fn = CBS[c.dataset.cb]; if (fn) fn(e); return; }
+    if (c) { const fn = CBS[c.dataset.cb]; if (fn) busyWhile(c, fn(e)); return; }
     const el = e.target.closest('[data-act]');
     if (!el || el.disabled) return;
     const fn = ACT[el.dataset.act];
-    if (fn) { e.preventDefault(); fn(el, e); }
+    if (fn) { e.preventDefault(); busyWhile(el, fn(el, e)); }
+  });
+
+  /* Hardware back: close the sheet first, then leave the editor (asking first if unsaved), then go to Home. */
+  window.addEventListener('popstate', () => {
+    if (S.skipPop) { S.skipPop = false; return; }
+    if (S.sheetLayer) { S.sheetLayer = false; closeSheetDom(); return; }
+    if (S.editLayer) {
+      if (S.ed && S.ed.dirty) { pushLayer('edit'); return toast('Save first, or use the back arrow to leave without saving', true); }
+      S.editLayer = false; S.ed = null; S.view = 'app'; S.tab = 'home';
+      render(); loadDays(); return;
+    }
+    if (S.view === 'app' && S.tab !== 'home') { S.tab = 'home'; render(); loadDays(); }
   });
 
   document.addEventListener('input', e => {
@@ -1071,6 +1130,7 @@
   }
 
   function start() {
+    try { history.replaceState({ kr: 'base' }, ''); } catch (_) { }
     registerSW();
     if (S.pin && S.user) {
       const cached = store.get('boot');

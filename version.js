@@ -1,8 +1,18 @@
 /* SINGLE SOURCE OF TRUTH FOR THE VERSION.
  * On every release: bump KR_VERSION and add notes at the TOP of KR_NOTES.
  * "What's new" opens once per release. An "Update" bar appears when a newer version is deployed. */
-self.KR_VERSION = '3.0.0';
+self.KR_VERSION = '3.1.0';
 self.KR_NOTES = [
+  {
+    v: '3.1.0', date: '2026-12-01', title: 'Simpler screens and fixes',
+    items: [
+      'Add several shifts in one popup with "Add another shift".',
+      'Home is simpler: no week strip. Pick a day with the calendar button.',
+      'Buttons show a spinner while they work, so you can see the tap registered.',
+      'Android back closes popups and returns from the editor instead of closing the app.',
+      'Cleaner mobile layout: fixed bottom tabs, Save and Save & PDF buttons, logo shown in full.'
+    ]
+  },
   {
     v: '3.0.0', date: '2026-12-01', title: 'Shift-first planning',
     items: [
