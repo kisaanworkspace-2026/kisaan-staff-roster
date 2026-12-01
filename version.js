@@ -1,8 +1,21 @@
 /* SINGLE SOURCE OF TRUTH FOR THE VERSION.
  * On every release: bump KR_VERSION and add notes at the TOP of KR_NOTES.
  * "What's new" opens once per release. An "Update" bar appears when a newer version is deployed. */
-self.KR_VERSION = '3.1.0';
+self.KR_VERSION = '3.2.0';
 self.KR_NOTES = [
+  {
+    v: '3.2.0', date: '2026-12-01', title: 'Faster planning and clearer screens',
+    items: [
+      'Save & PDF goes straight back to Home. The saved roster appears in the Planned rosters list.',
+      'Saved-roster popup has large buttons: Share on WhatsApp, Download PDF and Home.',
+      'Home has no calendar. Choose the date in New roster, then Blank roster or a template.',
+      'Home lists every planned roster, grouped by day (yesterday to 30 days ahead).',
+      'Shift popup: add more time slots as rows in one box. The End label is simpler.',
+      'Editor is compact: one header per production line, with its time slots and people inside.',
+      'PDF: production lines with nobody assigned are left out, and the logo keeps its shape.',
+      'Signing in shows a spinner on the name you tap.'
+    ]
+  },
   {
     v: '3.1.0', date: '2026-12-01', title: 'Simpler screens and fixes',
     items: [

@@ -65,7 +65,11 @@
 
     function header() {
       let x = M;
-      if (logo) { ctx.drawImage(logo, M, M, 130, 130); x = M + 130 + 30; }
+      if (logo) {
+        const sc = Math.min(130 / logo.naturalWidth, 130 / logo.naturalHeight);
+        const lw = logo.naturalWidth * sc, lh = logo.naturalHeight * sc;
+        ctx.drawImage(logo, M + (130 - lw) / 2, M + (130 - lh) / 2, lw, lh); x = M + 130 + 30;
+      }
       font('bold 60px Arial', GREEN); ctx.fillText(s.COMPANY_NAME || 'Daily Staff Roster Plan', x, M + 4);
       font('32px Arial', MUTE); ctx.fillText(s.SUB_TITLE || '', x, M + 74);
       font('bold 40px Arial', INK); ctx.fillText(d.title || 'Roster', x, M + 118);
@@ -116,7 +120,7 @@
     }
 
     newPage(false); header(); tableHead();
-    (d.shifts || []).forEach(shiftBlock);
+    (d.shifts || []).filter(s => s.staff && s.staff.length).forEach(shiftBlock);
 
     if (off.length) {
       need(70 + 44);

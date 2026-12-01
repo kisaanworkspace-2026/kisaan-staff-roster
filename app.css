@@ -217,3 +217,38 @@ input,select,textarea{-webkit-user-select:text;user-select:text}
 
 .tabbar button.on{color:var(--gtxt)}
 .tabbar button.on .ic{color:var(--gtxt)}
+
+/* v3.2.1: compact editor (one header per line), flat time slots, saved sheet, sign-in loader */
+.sumline{margin:0 0 6px;font-size:14px}
+.dayhead{font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:16px 2px 4px}
+.line{margin:8px 0;border-left-width:4px}
+.line-h{min-height:52px;padding:10px 12px 10px 14px}
+.line-h h3{font-size:16px}
+.line-body{padding:0 12px 6px 14px}
+.slot{border-top:1px solid var(--line);padding:8px 0}
+.slot-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-bottom:2px}
+.slot-h b{font-size:15px}
+.slot-h small{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.slot-empty{margin:4px 0;font-size:14px}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line)}
+.prow.warn{background:var(--warn-bg);margin:0 -12px 0 -14px;padding:6px 12px 6px 14px}
+.pinfo{display:flex;flex-direction:column;min-width:0;flex:1}
+.pinfo b{font-size:15px;overflow-wrap:anywhere}
+.pinfo small{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.pinfo small.cf{color:var(--warn-ink)}
+.pacts{display:flex;align-items:center;gap:4px;flex:none}
+.pacts .btn.sm{min-height:34px;padding:0 10px}
+.pacts .icon-btn.rm{width:34px;height:34px;min-width:34px}
+.slot .add-row{padding-top:6px;margin-top:2px;border-top:0}
+.add-row .btn.sm{min-height:34px}
+.sh-block{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:2px 12px;margin-bottom:10px}
+.sh-row{border:0;border-radius:0;padding:10px 0;margin:0;background:none}
+.sh-row + .sh-row{border-top:1px solid var(--line)}
+.sh-row .grid.g2{grid-template-columns:1fr 1fr}
+.sh-row .grid.g3{grid-template-columns:1fr 1fr 40px;align-items:end}
+.sh-row .field{margin:0}
+.sh-row .icon-btn.rm{margin-bottom:4px;width:40px;height:40px}
+.pdf-actions{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.who-row{position:relative;display:flex;align-items:center;width:100%}
+.who-row.busy{color:var(--mute);background:var(--gs);pointer-events:none}
+.who-row.busy::after{content:"";position:absolute;right:16px;top:50%;width:20px;height:20px;margin-top:-10px;border-radius:50%;border:2px solid var(--gl);border-top-color:var(--g2);animation:spin .7s linear infinite}

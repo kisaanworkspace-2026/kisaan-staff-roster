@@ -109,7 +109,7 @@
     setTimeout(() => t.remove(), 3800);
   }
 
-  function openSheet(title, body, foot) {
+  function openSheet(title, body, foot, quiet) {
     const r = $('#modalRoot');
     r.innerHTML = '<div class="backdrop" data-act="closeSheet"></div>' +
       '<div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
@@ -118,7 +118,8 @@
       '<div class="sb">' + body + '</div>' +
       (foot ? '<div class="sf">' + foot + '</div>' : '') + '</div>';
     document.body.classList.add('noscroll');
-    if (!S.sheetLayer) { S.sheetLayer = true; pushLayer('sheet'); }
+    if (quiet) { S.quietSheet = true; }
+    else if (!S.sheetLayer) { S.sheetLayer = true; pushLayer('sheet'); }
   }
 
   /* Android back button: every open sheet and the editor use one history step, so back closes them, not the app. */
@@ -127,6 +128,7 @@
 
   function closeSheetDom() {
     const r = $('#modalRoot'); if (r) r.innerHTML = '';
+    S.quietSheet = false;
     document.body.classList.remove('noscroll');
     if (S.onClose) { const f = S.onClose; S.onClose = null; f(); }
     if (S.view === 'edit' && S.ed) renderEditor();
@@ -289,23 +291,27 @@
   }
 
   function viewHome() {
-    const d = S.date, list = S.days[d] || [];
-    const cards = list.length ? list.map(r =>
+    const today = TODAY(), tom = addDays(today, 1), yest = addDays(today, -1);
+    const dates = Object.keys(S.days).filter(d => (S.days[d] || []).length).sort();
+    const label = d => d === today ? 'Today · ' + shortDate(d) : d === tom ? 'Tomorrow · ' + shortDate(d) : d === yest ? 'Yesterday · ' + shortDate(d) : longDate(d);
+    const groups = dates.map(d => '<div class="dayhead">' + esc(label(d)) + '</div>' + S.days[d].map(r =>
       '<div class="rcard"><div class="t"><b>' + esc(r.title || 'Roster') + '</b><span class="chip">' + r.shifts + ' shifts</span></div>' +
-      '<div class="m">' + r.staff + ' people · ' + esc(r.plannedBy || '—') + '</div>' +
-      '<button class="btn sm ghost" data-act="openRoster" data-id="' + esc(r.id) + '">Open &amp; edit</button></div>').join('')
-      : '<div class="empty"><h3>Nothing planned yet</h3><p class="muted">Tap New roster to plan this day.</p></div>';
+      '<div class="m">' + r.staff + (r.staff === 1 ? ' person' : ' people') + ' · ' + esc(r.plannedBy || '—') + '</div>' +
+      '<button class="btn sm ghost" data-act="openRoster" data-id="' + esc(r.id) + '">Open &amp; edit</button></div>').join('')).join('');
     return '<div class="wrap"><header class="topbar"><img class="brand" src="assets/kisaan-logo.jpg" alt="Kisaan">' +
       '<div class="ttl">Daily Staff Roster Plan</div></header>' +
       '<section class="now"><div class="clk" id="clk">' + nowTime() + '</div><div class="ndate">' + esc(nowDate()) + '</div></section>' +
-      '<label class="datechip">' + svg('cal') + '<span>' + esc(longDate(d)) + '</span>' +
-      '<input class="dinput" type="date" value="' + d + '" data-in="pickDate" aria-label="Pick a date"></label>' +
-      '<div class="sec-h"><h2>Rosters</h2></div>' + cards +
+      '<div class="sec-h"><h2>Planned rosters</h2></div>' +
+      (groups || '<div class="empty"><h3>No rosters planned yet</h3><p class="muted">Tap New roster to plan a day.</p></div>') +
       '<button class="btn primary block" style="margin-top:14px" data-act="newRoster">' + svg('plus') + ' New roster</button></div>';
   }
 
+  /* Covers yesterday to 30 days ahead, plus the day on screen, so a roster saved on any of them shows on Home. */
   async function loadDays() {
-    const from = addDays(S.date, -3), to = addDays(S.date, 3), key = 'days.' + from + '.' + to;
+    const today = TODAY();
+    const from = [addDays(today, -1), S.date].sort()[0];
+    const to = [addDays(today, 30), S.date].sort().reverse()[0];
+    const key = 'days.' + from + '.' + to;
     const cached = store.get(key);
     if (cached) { S.days = cached; render(); }
     try {
@@ -323,42 +329,48 @@
 
   /* ---------- starting and opening rosters ---------- */
   function blankDraft(date) {
-    return { id: '', date: date, title: 'Roster ' + shortDate(date), plannedBy: S.user, note: '', off: [], shifts: [], collapsed: {}, dirty: true, savedAt: '' };
+    return { id: '', date: date, title: 'Roster ' + shortDate(date), plannedBy: S.user, note: '', off: [], shifts: [], closed: {}, dirty: true, savedAt: '' };
   }
 
   function fromRoster(r) {
-    return { id: r.id, date: r.date, title: r.title || 'Roster', plannedBy: r.plannedBy || S.user, note: r.note || '', off: r.off || [], shifts: r.shifts || [], collapsed: {}, dirty: false, savedAt: r.savedAt || '' };
+    return { id: r.id, date: r.date, title: r.title || 'Roster', plannedBy: r.plannedBy || S.user, note: r.note || '', off: r.off || [], shifts: r.shifts || [], closed: {}, dirty: false, savedAt: r.savedAt || '' };
   }
 
-  function newRoster() {
-    const existing = S.days[S.date] || [];
-    if (!existing.length) return startSheet();
-    const rows = existing.map(r => '<button class="pick" data-act="openRoster" data-id="' + esc(r.id) + '"><span class="pn">' + esc(r.title || 'Roster') + '<small>' + r.shifts + ' shifts · ' + r.staff + ' people</small></span></button>').join('');
-    openSheet('A roster already exists for this day',
-      '<p class="muted">' + esc(longDate(S.date)) + ' already has ' + existing.length + (existing.length > 1 ? ' rosters' : ' roster') + '. Edit it instead, or create another one.</p>' + rows,
-      '<button class="btn ghost" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="startSheet">Create another</button>');
+  function newRoster() { startSheet(); }
+
+  /* The date chosen in the calendar of the New roster sheet (defaults to the day on screen). */
+  function pickedDate() {
+    const el = $('#modalRoot [data-in="sDate"]');
+    return el && /^\d{4}-\d{2}-\d{2}$/.test(el.value) ? el.value : S.date;
   }
 
   function startSheet() {
     const tpls = (S.boot && S.boot.templates) || [];
     const tplRows = tpls.map(t => '<button class="pick" data-act="startTpl" data-n="' + esc(t.name) + '"><span class="pn">' + esc(t.name) + '<small>' + t.shifts + ' shifts</small></span></button>').join('');
-    openSheet('Start a roster for ' + shortDate(S.date),
+    openSheet('New roster',
+      '<label class="datechip">' + svg('cal') + '<span>' + esc(longDate(S.date)) + '</span>' +
+      '<input class="dinput" type="date" value="' + S.date + '" data-in="sDate" aria-label="Choose the roster date"></label>' +
+      '<p class="muted" style="margin:0 0 10px">Choose the date, then start blank or from a template.</p>' +
       '<button class="pick" data-act="startBlank"><span class="pn">Blank roster<small>Start with no shifts</small></span></button>' +
       (tplRows ? '<p class="muted" style="margin:14px 0 6px">Or start from a template</p>' + tplRows : '<p class="muted">Save a roster as a template to reuse it on other days.</p>'));
   }
 
   function startBlank() {
+    const date = pickedDate();
     closeSheetDom();
-    S.ed = blankDraft(S.date); enterEdit(); render();
+    S.date = date;
+    S.ed = blankDraft(date); enterEdit(); render();
   }
 
   async function startTpl(name) {
+    const date = pickedDate();
     closeSheetDom();
     try {
       const j = await api('templateGet', { name: name });
-      const d = blankDraft(S.date);
-      d.title = name + ' · ' + shortDate(S.date);
+      const d = blankDraft(date);
+      d.title = name + ' · ' + shortDate(date);
       d.shifts = j.shifts || [];
+      S.date = date;
       S.ed = d; enterEdit(); render();
     } catch (e) { handleErr(e); }
   }
@@ -409,15 +421,16 @@
       ? '<div class="chips">' + d.off.map((o, k) => '<span class="chip warn">' + esc(o.name) + (o.reason ? ' · ' + esc(o.reason) : '') + ' <button class="icon-btn" data-act="removeOff" data-k="' + k + '" aria-label="Remove">' + svg('close') + '</button></span>').join('') + '</div>'
       : '<p class="muted">Nobody marked.</p>';
     const emptyShifts = '<div class="empty"><h3>No shifts yet</h3><p class="muted">Tap Add shift, pick the line and time, then add people.</p></div>';
+    const groups = lineGroups();
     $('#app').innerHTML = '<div class="wrap">' +
       '<header class="topbar"><button class="icon-btn" data-act="backHome" aria-label="Back">' + svg('back') + '</button>' +
       '<div class="ttl"><input class="ed-title" data-in="title" value="' + esc(d.title) + '" aria-label="Roster title"></div>' +
       '<div class="tb-r">' + (d.dirty ? 'Not saved' : 'Saved') + '</div></header>' +
       '<label class="datechip">' + svg('cal') + '<span>' + esc(longDate(d.date)) + '</span>' +
       '<input class="dinput" type="date" value="' + d.date + '" data-in="edDate" aria-label="Roster date"></label>' +
-      '<p class="muted" style="margin:0 0 4px">' + d.shifts.length + ' shifts · ' + people + ' people</p>' +
+      '<p class="muted sumline">' + d.shifts.length + ' time slots · ' + people + ' people</p>' +
       '<div class="sec-h"><h2>Shifts</h2><button class="btn sm primary" data-act="addShift">' + svg('plus') + ' Add shift</button></div>' +
-      (d.shifts.length ? d.shifts.map((s, i) => shiftCard(s, i)).join('') : emptyShifts) +
+      (groups.length ? groups.map(lineGroup).join('') : emptyShifts) +
       '<div class="sec-h" style="margin-top:12px"><h2>Not on duty</h2><button class="btn sm ghost" data-act="addOff">+ Mark</button></div>' + offHtml +
       '<div class="note"><div class="h">Note for staff (bottom of the PDF)</div>' +
       '<textarea data-in="note" rows="3" maxlength="600" aria-label="Note for staff">' + esc(d.note) + '</textarea></div>' +
@@ -427,33 +440,48 @@
       '<button class="btn primary" data-act="savePdf">' + svg('share') + ' Save &amp; PDF</button></div>';
   }
 
-  function chipList(list) { return list.length ? '<div class="chips">' + list.map(t => '<span class="chip">' + esc(t) + '</span>').join('') + '</div>' : ''; }
-
-  function shiftCard(sh, i) {
-    const d = S.ed, collapsed = !!d.collapsed[i], warn = conflictsFor(i);
-    const rows = sh.staff.map((x, j) => {
-      const w = warn[x.name] || [];
-      return '<div class="shift' + (w.length ? ' warn' : '') + '">' +
-        '<div class="sn"><b>' + esc(x.name) + '</b>' + (w.length ? '<small>Also on ' + esc(w.map(k => d.shifts[k].line).join(', ')) + ' at this time</small>' : '') + '</div>' +
-        '<div class="tk">' + (x.tasks.length ? x.tasks.map(t => '<span class="chip">' + esc(t) + '</span>').join('') : '<span class="tk none">No tasks yet</span>') + '</div>' +
-        '<div class="acts"><button class="btn sm line" data-act="personTasks" data-i="' + i + '" data-j="' + j + '">Tasks</button>' +
-        '<button class="icon-btn rm" data-act="removePerson" data-i="' + i + '" data-j="' + j + '" aria-label="Remove ' + esc(x.name) + ' from this shift">' + svg('close') + '</button></div></div>';
-    }).join('');
-    return '<section class="line' + (collapsed ? ' collapsed' : '') + '">' +
-      '<button class="line-h" data-act="toggleShift" data-i="' + i + '" aria-expanded="' + (!collapsed) + '">' +
-      '<div><h3>' + esc(sh.line) + '</h3><span class="meta">' + esc(range(sh)) + ' · ' + sh.staff.length + ' people</span></div>' +
-      '<span class="caret">' + svg('down') + '</span></button>' +
-      '<div class="line-body">' +
-      (sh.tasks.length ? '<div class="sub" style="margin-bottom:6px">Shift tasks</div>' + chipList(sh.tasks) : '<p class="muted" style="margin-bottom:8px">No shift tasks</p>') +
-      (rows || '<p class="muted">No one assigned yet.</p>') +
-      '<div class="add-row"><button class="btn sm primary" data-act="addPerson" data-i="' + i + '">+ Add person</button>' +
-      '<button class="btn sm ghost" data-act="shiftTasks" data-i="' + i + '">Shift tasks</button>' +
-      '<button class="btn sm ghost" data-act="editShift" data-i="' + i + '">Edit shift</button>' +
-      '<button class="btn sm danger" data-act="delShift" data-i="' + i + '">Delete</button></div>' +
-      '</div></section>';
+  /* Time slots grouped by production line, in the order each line first appears. */
+  function lineGroups() {
+    const order = [], map = {};
+    S.ed.shifts.forEach((s, i) => { if (!map[s.line]) { map[s.line] = []; order.push(s.line); } map[s.line].push(i); });
+    return order.map(line => ({ line: line, idx: map[line] }));
   }
 
-  function toggleShift(i) { S.ed.collapsed[i] = !S.ed.collapsed[i]; renderEditor(); }
+  function lineGroup(g) {
+    const d = S.ed, open = !d.closed[g.line], names = {};
+    g.idx.forEach(i => d.shifts[i].staff.forEach(x => { names[x.name] = true; }));
+    const n = Object.keys(names).length;
+    return '<section class="line' + (open ? '' : ' collapsed') + '">' +
+      '<button class="line-h" data-act="toggleLine" data-k="' + esc(g.line) + '" aria-expanded="' + open + '">' +
+      '<div><h3>' + esc(g.line) + '</h3><span class="meta">' + g.idx.length + (g.idx.length > 1 ? ' time slots' : ' time slot') + ' · ' + n + (n === 1 ? ' person' : ' people') + '</span></div>' +
+      '<span class="caret">' + svg('down') + '</span></button>' +
+      '<div class="line-body">' + g.idx.map(slotHtml).join('') + '</div></section>';
+  }
+
+  function slotHtml(i) {
+    const sh = S.ed.shifts[i], warn = conflictsFor(i);
+    const rows = sh.staff.map((x, j) => {
+      const w = warn[x.name] || [];
+      return '<div class="prow' + (w.length ? ' warn' : '') + '">' +
+        '<div class="pinfo"><b>' + esc(x.name) + '</b>' +
+        '<small>' + (x.tasks.length ? esc(x.tasks.join(' · ')) : 'No tasks yet') + '</small>' +
+        (w.length ? '<small class="cf">Also on ' + esc(w.map(k => S.ed.shifts[k].line).join(', ')) + ' at this time</small>' : '') + '</div>' +
+        '<div class="pacts"><button class="btn sm line" data-act="personTasks" data-i="' + i + '" data-j="' + j + '">Tasks</button>' +
+        '<button class="icon-btn rm" data-act="removePerson" data-i="' + i + '" data-j="' + j + '" aria-label="Remove ' + esc(x.name) + ' from this slot">' + svg('close') + '</button></div></div>';
+    }).join('');
+    return '<div class="slot">' +
+      '<div class="slot-h"><b>' + esc(range(sh)) + '</b>' +
+      (sh.tasks.length ? '<small>Shift tasks: ' + esc(sh.tasks.join(' · ')) + '</small>' : '') + '</div>' +
+      (rows || '<p class="muted slot-empty">No one assigned yet.</p>') +
+      '<div class="add-row"><button class="btn sm primary" data-act="addPerson" data-i="' + i + '">+ Add person</button>' +
+      '<button class="btn sm ghost" data-act="shiftTasks" data-i="' + i + '">Shift tasks</button>' +
+      '<button class="btn sm ghost" data-act="editShift" data-i="' + i + '">Edit time</button>' +
+      '<button class="btn sm danger" data-act="delShift" data-i="' + i + '">Delete</button></div></div>';
+  }
+
+  function chipList(list) { return list.length ? '<div class="chips">' + list.map(t => '<span class="chip">' + esc(t) + '</span>').join('') + '</div>' : ''; }
+
+  function toggleLine(line) { S.ed.closed[line] = !S.ed.closed[line]; renderEditor(); }
 
   function addShift() { shiftSheet(-1); }
   function editShift(i) { shiftSheet(i); }
@@ -461,11 +489,10 @@
   /* One row per shift. A new shift is added from the same popup, so several can be made at once. */
   /* One time slot. The line is chosen once at the top of the popup, so all slots are for that line. */
   function shRowHtml(sh, editing) {
-    return '<div class="sh-row"><div class="sh-top"><b>' + (editing ? 'Shift' : 'Time slot') + '</b>' +
-      (editing ? '' : '<button type="button" class="icon-btn rm" data-act="shRowDel" aria-label="Remove time slot">' + svg('close') + '</button>') + '</div>' +
-      '<div class="grid">' +
+    return '<div class="sh-row"><div class="grid ' + (editing ? 'g2' : 'g3') + '">' +
       '<div class="field"><label>Start</label><input class="ss" type="time" value="' + esc(sh.start) + '"></div>' +
-      '<div class="field"><label>End (8 hours, you can change it)</label><input class="se" type="time" value="' + esc(sh.end || '') + '"' + (sh.manual ? ' data-manual="1"' : '') + '></div>' +
+      '<div class="field"><label>End</label><input class="se" type="time" value="' + esc(sh.end || '') + '"' + (sh.manual ? ' data-manual="1"' : '') + '></div>' +
+      (editing ? '' : '<button type="button" class="icon-btn rm" data-act="shRowDel" aria-label="Remove time slot">' + svg('close') + '</button>') +
       '</div></div>';
   }
 
@@ -478,7 +505,7 @@
     const chosen = editing ? cur.line : lines[0];
     const opts = lines.map(l => '<option' + (l === chosen ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
     const body = '<div class="field"><label for="shLine">Production line</label><select id="shLine">' + opts + '</select></div>' +
-      '<div id="shRows">' + shRowHtml(first, editing) + '</div>' +
+      '<div id="shRows" class="sh-block">' + shRowHtml(first, editing) + '</div>' +
       (editing ? '' : '<button type="button" class="btn ghost block" data-act="shRowAdd">+ Add another time slot</button>');
     openSheet(editing ? 'Edit shift' : 'Add shifts', body,
       '<button class="btn ghost" data-act="closeSheet">Cancel</button>' +
@@ -515,7 +542,7 @@
   function delShift(i) {
     const sh = S.ed.shifts[i];
     confirmBox('Delete this shift?', sh.line + ' · ' + range(sh) + ' will be removed with its people.', 'Delete', () => {
-      S.ed.shifts.splice(i, 1); S.ed.collapsed = {}; S.ed.dirty = true; closeSheet(); renderEditor();
+      S.ed.shifts.splice(i, 1); S.ed.dirty = true; closeSheet(); renderEditor();
     }, true);
   }
 
@@ -701,36 +728,36 @@
     const d = await saveDraft(true);
     if (!d) return;
     S.pdfBusy = true; progress(1);
+    let file = null;
     try {
       const blob = await window.RosterPdf.build({
         settings: S.boot.settings || {}, title: d.title, date: d.date, plannedBy: d.plannedBy,
-        note: d.note, off: d.off, shifts: d.shifts
+        note: d.note, off: d.off, shifts: d.shifts.filter(s => s.staff.length)
       });
       const safe = String(d.title).replace(/[^a-z0-9]+/gi, '_').slice(0, 40);
-      const file = new File([blob], 'Roster_' + d.date + '_' + safe + '.pdf', { type: 'application/pdf' });
-      donePdf(file);
+      file = new File([blob], 'Roster_' + d.date + '_' + safe + '.pdf', { type: 'application/pdf' });
     } catch (e) {
       toast('Could not make the PDF. Your roster is saved.', true);
     } finally { S.pdfBusy = false; progress(-1); }
+    leaveEditor();                       // back to Home straight away; the roster is saved
+    if (file) donePdf(file);
   }
 
   function donePdf(file) {
     const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
     const url = URL.createObjectURL(file);
-    const foot =
+    const body = '<p class="muted">Your roster is saved. The PDF is not stored anywhere online.</p>' +
+      '<p><b>' + esc(file.name) + '</b></p>' +
+      '<div class="pdf-actions">' +
       (canShare ? '<button class="btn primary block" data-cb="' + cb(() => shareFile(file)) + '">' + svg('share') + ' Share on WhatsApp</button>' : '') +
-      '<a class="btn line block" href="' + url + '" download="' + esc(file.name) + '">Download PDF</a>' +
-      '<button class="btn ghost block" data-cb="' + cb(resetFresh) + '">Done · start a fresh roster</button>';
-    openSheet('Roster saved', '<p class="muted">The PDF is ready. It is not stored anywhere online.</p><p><b>' + esc(file.name) + '</b></p>', foot);
+      '<a class="btn line block" href="' + url + '" download="' + esc(file.name) + '">Download PDF</a></div>';
+    openSheet('Roster saved', body, '<button class="btn primary block" data-act="closeSheet">Home</button>', true);
   }
 
   async function shareFile(file) {
     try { await navigator.share({ files: [file], title: file.name }); }
     catch (e) { if (e && e.name !== 'AbortError') toast('Sharing did not work. Use Download instead.', true); }
   }
-
-  /* After Save & PDF the page goes back to a fresh home for the day. */
-  function resetFresh() { leaveEditor(); }
 
   function backHome() {
     if (S.ed && S.ed.dirty) return confirmBox('Leave without saving?', 'Your changes to this roster are not saved yet.', 'Leave', leaveEditor, true);
@@ -1101,7 +1128,7 @@
     addShift: () => addShift(),
     editShift: el => editShift(+el.dataset.i),
     delShift: el => delShift(+el.dataset.i),
-    toggleShift: el => toggleShift(+el.dataset.i),
+    toggleLine: el => toggleLine(el.dataset.k),
     addPerson: el => addPerson(+el.dataset.i),
     togglePerson: el => togglePerson(+el.dataset.i, el.dataset.n),
     shiftTasks: el => shiftTasks(+el.dataset.i),
@@ -1147,6 +1174,7 @@
   /* Hardware back: close the sheet first, then leave the editor (asking first if unsaved), then go to Home. */
   window.addEventListener('popstate', () => {
     if (S.skipPop) { S.skipPop = false; return; }
+    if (S.quietSheet) { closeSheetDom(); return; }
     if (S.sheetLayer) { S.sheetLayer = false; closeSheetDom(); return; }
     if (S.editLayer) {
       if (S.ed && S.ed.dirty) { pushLayer('edit'); return toast('Save first, or use the back arrow to leave without saving', true); }
@@ -1162,6 +1190,7 @@
     if (!k) return;
     if (k === 'filter') return filterRows(el.value);
     if (k === 'pickDate') return selectDate(el.value);
+    if (k === 'sDate') { const s = el.closest('.datechip'); if (s && /^\d{4}-\d{2}-\d{2}$/.test(el.value)) s.querySelector('span').textContent = longDate(el.value); return; }
     if (!S.ed) return;
     if (k === 'title') { S.ed.title = el.value; S.ed.dirty = true; }
     else if (k === 'note') { S.ed.note = el.value; S.ed.dirty = true; }
@@ -1172,7 +1201,8 @@
     const f = e.target;
     if (!f.dataset || f.dataset.form !== 'pin') return;
     e.preventDefault();
-    submitPin(($('#pin') ? $('#pin').value : '').trim());
+    const btn = f.querySelector('button[type=submit]');
+    busyWhile(btn, submitPin(($('#pin') ? $('#pin').value : '').trim()));
   });
 
   /* ---------- start ---------- */
