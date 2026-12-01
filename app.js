@@ -505,11 +505,26 @@
     const d = S.ed, open = !!d.open[g.line], names = {};
     g.idx.forEach(i => d.shifts[i].staff.forEach(x => { names[x.name] = true; }));
     const n = Object.keys(names).length;
+    const lt = d.shifts[g.idx[0]].tasks || [];
     return '<section class="line' + (open ? '' : ' collapsed') + '">' +
       '<button class="line-h" data-act="toggleLine" data-k="' + esc(g.line) + '" aria-expanded="' + open + '">' +
       '<div><h3>' + esc(g.line) + '</h3><span class="meta">' + g.idx.length + (g.idx.length > 1 ? ' time slots' : ' time slot') + ' · ' + n + (n === 1 ? ' person' : ' people') + '</span></div>' +
       '<span class="caret">' + svg('down') + '</span></button>' +
-      '<div class="line-body">' + g.idx.map(slotHtml).join('') + '</div></section>';
+      '<div class="line-body">' +
+      '<div class="lt"><span class="lt-l">Shift tasks</span>' + (lt.length ? lt.map(t => '<span class="chip">' + esc(t) + '</span>').join('') : '<span class="lt-none">None set</span>') +
+      '<button class="btn sm ghost" data-act="lineTasks" data-k="' + esc(g.line) + '">Edit</button></div>' +
+      g.idx.map(slotHtml).join('') + '</div></section>';
+  }
+
+  /* Shift tasks belong to the production line: one list, applied to every time slot of that line. */
+  function lineTasks(line) {
+    const idx = S.ed.shifts.findIndex(s => s.line === line); if (idx < 0) return;
+    taskSheet({ kind: 'shift', i: idx });
+    S.onClose = () => {
+      const src = (S.ed.shifts[idx] || {}).tasks || [];
+      S.ed.shifts.forEach(s => { if (s.line === line) s.tasks = src.slice(); });
+      S.ed.dirty = true;
+    };
   }
 
   function slotHtml(i) {
@@ -524,11 +539,9 @@
         '<button class="icon-btn rm" data-act="removePerson" data-i="' + i + '" data-j="' + j + '" aria-label="Remove ' + esc(x.name) + ' from this slot">' + svg('close') + '</button></div></div>';
     }).join('');
     return '<div class="slot">' +
-      '<div class="slot-h"><b>' + esc(range(sh)) + '</b>' +
-      (sh.tasks.length ? '<small>Shift tasks: ' + esc(sh.tasks.join(' · ')) + '</small>' : '') + '</div>' +
+      '<div class="slot-h"><b>' + esc(range(sh)) + '</b></div>' +
       (rows || '<p class="muted slot-empty">No one assigned yet.</p>') +
       '<div class="add-row"><button class="btn sm primary" data-act="addPerson" data-i="' + i + '">+ Add person</button>' +
-      '<button class="btn sm ghost" data-act="shiftTasks" data-i="' + i + '">Shift tasks</button>' +
       '<button class="btn sm ghost" data-act="editShift" data-i="' + i + '">Edit time</button>' +
       '<button class="btn sm danger" data-act="delShift" data-i="' + i + '">Delete</button></div></div>';
   }
@@ -589,7 +602,8 @@
     }
     if (i >= 0) Object.assign(S.ed.shifts[i], items[0]);
     else {
-      items.forEach(it => S.ed.shifts.push(Object.assign({ tasks: [], staff: [] }, it)));
+      const ref = S.ed.shifts.find(s => s.line === line);
+      items.forEach(it => S.ed.shifts.push(Object.assign({ tasks: ref ? ref.tasks.slice() : [], staff: [] }, it)));
       S.ed.open = {}; S.ed.open[line] = true;   // the new line opens; every other line folds away
     }
     S.ed.dirty = true; closeSheet(); renderEditor();
@@ -1200,6 +1214,7 @@
     editShift: el => editShift(+el.dataset.i),
     delShift: el => delShift(+el.dataset.i),
     toggleLine: el => toggleLine(el.dataset.k),
+    lineTasks: el => lineTasks(el.dataset.k),
     addPerson: el => addPerson(+el.dataset.i),
     togglePerson: el => togglePerson(+el.dataset.i, el.dataset.n),
     shiftTasks: el => shiftTasks(+el.dataset.i),

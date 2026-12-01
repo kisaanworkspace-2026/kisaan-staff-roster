@@ -44,8 +44,7 @@
     function tableHead() {
       ctx.fillStyle = HEAD; ctx.fillRect(M, y, W - 2 * M, 56);
       font('bold 30px Arial', GREEN);
-      ctx.fillText('Line & time', X1 + 18, y + 16);
-      ctx.fillText('Operator', X2 + 18, y + 16);
+      ctx.fillText('Operator', X1 + 22, y + 16);
       ctx.fillText('Tasks', X3 + 18, y + 16);
       y += 56;
     }
@@ -85,42 +84,53 @@
       return { nl: nl, tl: tl, h: Math.max(nl.length, tl.length) * LH + 26, empty: !!st.empty };
     }
 
-    function shiftBlock(sh) {
-      const time = fmt12(sh.start) + ' – ' + (sh.end ? fmt12(sh.end) : 'open');
-      font('bold 38px Arial'); const lineL = wrap(ctx, sh.line, W1 - 36);
-      font('30px Arial'); const timeL = wrap(ctx, time, W1 - 36);
-      font('italic 28px Arial'); const taskL = sh.tasks && sh.tasks.length ? wrap(ctx, 'Shift tasks: ' + sh.tasks.join(' • '), W1 - 36) : [];
-      const leftH = 18 + lineL.length * 46 + 8 + timeL.length * 38 + (taskL.length ? 16 + taskL.length * 36 : 0) + 18;
-      const staff = (sh.staff && sh.staff.length) ? sh.staff.map(st => ({ name: st.name, tasks: st.tasks || [] })) : [{ name: 'No one assigned', tasks: [], empty: true }];
-      const rows = staff.map(st => staffLines(st));
-      const rowsH = rows.reduce((a, r) => a + r.h, 0);
-      const blockH = Math.max(leftH, rowsH);
-      need(blockH);
-
-      ctx.fillStyle = TINT; ctx.fillRect(X1, y, W1, blockH);
-      let ty = y + 18;
-      font('bold 38px Arial', GREEN); lineL.forEach(l => { ctx.fillText(l, X1 + 18, ty); ty += 46; });
-      font('30px Arial', INK); timeL.forEach(l => { ctx.fillText(l, X1 + 18, ty); ty += 38; });
-      if (taskL.length) { ty += 16; font('italic 28px Arial', MUTE); taskL.forEach(l => { ctx.fillText(l, X1 + 18, ty); ty += 36; }); }
-
-      let ry = y;
-      rows.forEach((r, i) => {
-        ctx.fillStyle = i % 2 ? ZEBRA : '#ffffff'; ctx.fillRect(X2, ry, W - M - X2, r.h);
-        ctx.fillStyle = RULE; ctx.fillRect(X2, ry + r.h - 2, W - M - X2, 2);
-        let ny = ry + 13;
-        font(r.empty ? 'italic 32px Arial' : 'bold 34px Arial', r.empty ? MUTE : INK);
-        r.nl.forEach(l => { ctx.fillText(l, X2 + 18, ny); ny += LH; });
-        let tyy = ry + 13;
-        font('32px Arial', INK);
-        r.tl.forEach(l => { ctx.fillText(l, X3 + 18, tyy); tyy += LH; });
-        ry += r.h;
+    /* One full-width band per production line; its time slots sit under the band, people under each slot. */
+    function lineBlock(line, shifts) {
+      need(64 + 50 + 60);
+      ctx.fillStyle = GREEN; ctx.fillRect(M, y, W - 2 * M, 64);
+      font('bold 36px Arial', '#ffffff'); ctx.fillText(line, M + 22, y + 14);
+      const people = shifts.reduce((a, s) => a + s.staff.length, 0);
+      ctx.textAlign = 'right'; font('28px Arial', '#e8f3ea');
+      ctx.fillText(shifts.length + (shifts.length > 1 ? ' time slots' : ' time slot') + ' · ' + people + (people === 1 ? ' person' : ' people'), W - M - 22, y + 18);
+      ctx.textAlign = 'left';
+      y += 64;
+      const lt = shifts[0].tasks || [];
+      if (lt.length) {
+        font('italic 28px Arial', MUTE); const tl = wrap(ctx, 'Shift tasks: ' + lt.join(' • '), W - 2 * M - 44);
+        const h = tl.length * 36 + 20; need(h);
+        ctx.fillStyle = TINT; ctx.fillRect(M, y, W - 2 * M, h);
+        let ty = y + 10; tl.forEach(l => { ctx.fillText(l, M + 22, ty); ty += 36; });
+        y += h;
+      }
+      shifts.forEach(sh => {
+        const time = fmt12(sh.start) + ' – ' + (sh.end ? fmt12(sh.end) : 'open');
+        need(50 + 60);
+        ctx.fillStyle = '#d6eadb'; ctx.fillRect(M, y, W - 2 * M, 50);
+        font('bold 30px Arial', GREEN); ctx.fillText(time, M + 22, y + 10);
+        y += 50;
+        sh.staff.forEach((st, i) => {
+          font('bold 34px Arial'); const nl = wrap(ctx, st.name, W1 + W2 - 60);
+          font('32px Arial'); const tl = wrap(ctx, st.tasks && st.tasks.length ? st.tasks.join(' • ') : '—', W3 - 36);
+          const rh = Math.max(nl.length, tl.length) * LH + 26;
+          need(rh);
+          ctx.fillStyle = i % 2 ? ZEBRA : '#ffffff'; ctx.fillRect(M, y, W - 2 * M, rh);
+          font('bold 34px Arial', INK); let ny = y + 13; nl.forEach(l => { ctx.fillText(l, M + 22, ny); ny += LH; });
+          font('32px Arial', INK); let ty = y + 13; tl.forEach(l => { ctx.fillText(l, X3 + 18, ty); ty += LH; });
+          ctx.fillStyle = RULE; ctx.fillRect(M, y + rh - 2, W - 2 * M, 2);
+          y += rh;
+        });
+        y += 12;
       });
-      ctx.fillStyle = RULE; ctx.fillRect(X1, y + blockH, W - 2 * M, 2);
-      y += blockH + 14;
+      y += 18;
     }
 
     newPage(false); header(); tableHead();
-    (d.shifts || []).filter(s => s.staff && s.staff.length).forEach(shiftBlock);
+    const groups = [], seen = {};
+    (d.shifts || []).filter(s => s.staff && s.staff.length).forEach(s => {
+      if (!seen[s.line]) { seen[s.line] = []; groups.push({ line: s.line, shifts: seen[s.line] }); }
+      seen[s.line].push(s);
+    });
+    groups.forEach(g => lineBlock(g.line, g.shifts));
 
     if (off.length) {
       need(70 + 44);

@@ -1,8 +1,17 @@
 /* SINGLE SOURCE OF TRUTH FOR THE VERSION.
  * On every release: bump KR_VERSION and add notes at the TOP of KR_NOTES.
  * "What's new" opens once per release. An "Update" bar appears when a newer version is deployed. */
-self.KR_VERSION = '3.4.0';
+self.KR_VERSION = '3.4.1';
 self.KR_NOTES = [
+  {
+    v: '3.4.1', date: '2026-12-01', title: 'Clearer editor and PDF',
+    items: [
+      'Shift tasks are set once per production line, under its heading.',
+      'Time slots are clearly marked; names and actions are quieter.',
+      'PDF: each production line is a full-width heading with its time slots under it.',
+      'The keyboard no longer covers the field you are typing in.'
+    ]
+  },
   {
     v: '3.4.0', date: '2026-12-01', title: 'New look',
     items: [

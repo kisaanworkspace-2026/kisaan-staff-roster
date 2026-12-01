@@ -166,3 +166,23 @@ h1,h2,h3{letter-spacing:-.02em;font-weight:800}
   .sheet{border-radius:24px}
   .dock{border-radius:0}
 }
+
+/* v3.4.1: calmer hierarchy. One strong heading per line, time as a label, names medium weight, quiet secondary actions. */
+.line-h h3{font-size:16px;font-weight:700}
+.slot-h b{display:inline-flex;align-items:center;padding:5px 11px;border-radius:9px;background:var(--gs);color:var(--gtxt);font-size:13.5px;font-weight:700;letter-spacing:.01em}
+.pinfo b{font-size:15px;font-weight:600}
+.pinfo small{font-size:12.5px}
+.slot-empty{font-size:13.5px}
+.lt{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:4px}
+.lt-l{font-size:11.5px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin-right:4px}
+.lt-none{font-size:13px;color:var(--mute);font-style:italic;margin-right:auto}
+.lt .btn.sm.ghost{margin-left:auto;min-height:32px;font-size:13px}
+.add-row{gap:6px;padding-top:4px}
+.add-row .btn.sm.ghost{background:transparent;box-shadow:none;color:var(--mute);font-weight:600}
+.add-row .btn.sm.danger{background:transparent;box-shadow:none;font-weight:600;color:var(--bad)}
+.add-row .btn.sm.primary{font-weight:700}
+.pacts .btn.sm.line{background:transparent;box-shadow:none;color:var(--mute);font-weight:600;padding:0 8px}
+.pacts .icon-btn.rm{background:transparent;color:var(--mute)}
+.pacts .icon-btn.rm:hover{background:var(--bad-bg);color:var(--bad)}
+.sumline{font-size:13px}
+.line-body{padding-bottom:4px}
