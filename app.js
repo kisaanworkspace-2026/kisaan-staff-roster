@@ -1,4 +1,4 @@
-/* Kisaan Shift Roster v3 - client app (vanilla JS, no build step).
+/* Daily Staff Roster Plan v3 - client app (vanilla JS, no build step).
  * Talks to the Apps Script web app with POST (text/plain, so no CORS preflight).
  * Security: the page holds no data and no keys. The team PIN is checked by the server on every call.
  * Caches (localStorage) hold only roster/team data for fast opening, never the PIN. */
@@ -35,7 +35,12 @@
     up: 'M6 15l6-6 6 6',
     share: 'M12 3v12M7 10l5 5 5-5M5 21h14',
     check: 'M5 12l5 5L20 7',
-    cal: 'M3 5h18v16H3zM3 9h18M8 3v4M16 3v4'
+    cal: 'M3 5h18v16H3zM3 9h18M8 3v4M16 3v4',
+    moon: 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z',
+    info: 'M12 16v-4M12 8h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+    refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5',
+    logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+    chev: 'M9 6l6 6-6 6'
   };
   const svg = (n, cls) => '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ICON[n] + '"/></svg>';
 
@@ -158,7 +163,7 @@
     const pinStep = !S.who.length;
     $('#app').innerHTML = '<div class="login"><form class="login-card" data-form="' + (pinStep ? 'pin' : 'who') + '" autocomplete="off">' +
       '<img class="logo" src="assets/kisaan-logo.jpg" alt="Kisaan">' +
-      '<h1>Kisaan Shift Roster</h1>' +
+      '<h1>Daily Staff Roster Plan</h1>' +
       (S.loginMsg ? '<div class="err">' + esc(S.loginMsg) + '</div>' : '') +
       (pinStep
         ? '<p class="muted">Enter the team PIN to continue.</p>' +
@@ -253,6 +258,36 @@
     $('#app').innerHTML = body + updateBar() + tabbar();
   }
   /* ---------- home: week strip, day rosters ---------- */
+  /* Live clock, theme and small helpers. */
+  function nowTime() { return new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }); }
+  function nowDate() { return new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
+  /* Default shift length: 8 hours after the start (wraps past midnight). */
+  function plus8(t) {
+    const m = /^(\d{2}):(\d{2})$/.exec(t || ''); if (!m) return '';
+    const v = ((+m[1]) * 60 + (+m[2]) + 480) % 1440;
+    return pad(Math.floor(v / 60)) + ':' + pad(v % 60);
+  }
+  /* Typing a start time moves the end time, unless the user has set the end themselves. */
+  function autoEnd(el) {
+    if (el.classList && el.classList.contains('se')) el.dataset.manual = '1';
+    if (el.classList && el.classList.contains('ss')) {
+      const row = el.closest('.sh-row'), en = row && row.querySelector('.se');
+      if (en && !en.dataset.manual) en.value = plus8(el.value);
+    }
+  }
+  function applyTheme(t) {
+    const root = document.documentElement;
+    if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t); else root.removeAttribute('data-theme');
+  }
+  function isDark() {
+    const t = document.documentElement.getAttribute('data-theme');
+    return t ? t === 'dark' : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+  function toggleTheme() {
+    const next = isDark() ? 'light' : 'dark';
+    store.set('theme', next); applyTheme(next); render();
+  }
+
   function viewHome() {
     const d = S.date, list = S.days[d] || [];
     const cards = list.length ? list.map(r =>
@@ -261,7 +296,8 @@
       '<button class="btn sm ghost" data-act="openRoster" data-id="' + esc(r.id) + '">Open &amp; edit</button></div>').join('')
       : '<div class="empty"><h3>Nothing planned yet</h3><p class="muted">Tap New roster to plan this day.</p></div>';
     return '<div class="wrap"><header class="topbar"><img class="brand" src="assets/kisaan-logo.jpg" alt="Kisaan">' +
-      '<div class="ttl">Shift roster<small>Hello, ' + esc(S.user) + '</small></div></header>' +
+      '<div class="ttl">Daily Staff Roster Plan</div></header>' +
+      '<section class="now"><div class="clk" id="clk">' + nowTime() + '</div><div class="ndate">' + esc(nowDate()) + '</div></section>' +
       '<label class="datechip">' + svg('cal') + '<span>' + esc(longDate(d)) + '</span>' +
       '<input class="dinput" type="date" value="' + d + '" data-in="pickDate" aria-label="Pick a date"></label>' +
       '<div class="sec-h"><h2>Rosters</h2></div>' + cards +
@@ -398,10 +434,10 @@
     const rows = sh.staff.map((x, j) => {
       const w = warn[x.name] || [];
       return '<div class="shift' + (w.length ? ' warn' : '') + '">' +
-        '<div class="time"><b>' + esc(x.name) + '</b>' + (w.length ? '<small>Also on ' + esc(w.map(k => d.shifts[k].line).join(', ')) + ' at this time</small>' : '') + '</div>' +
-        '<div class="tk">' + (x.tasks.length ? x.tasks.map(t => '<span class="chip">' + esc(t) + '</span>').join('') : '<span class="tk none">No tasks</span>') + '</div>' +
+        '<div class="sn"><b>' + esc(x.name) + '</b>' + (w.length ? '<small>Also on ' + esc(w.map(k => d.shifts[k].line).join(', ')) + ' at this time</small>' : '') + '</div>' +
+        '<div class="tk">' + (x.tasks.length ? x.tasks.map(t => '<span class="chip">' + esc(t) + '</span>').join('') : '<span class="tk none">No tasks yet</span>') + '</div>' +
         '<div class="acts"><button class="btn sm line" data-act="personTasks" data-i="' + i + '" data-j="' + j + '">Tasks</button>' +
-        '<button class="btn sm ghost" data-act="removePerson" data-i="' + i + '" data-j="' + j + '">Remove</button></div></div>';
+        '<button class="icon-btn rm" data-act="removePerson" data-i="' + i + '" data-j="' + j + '" aria-label="Remove ' + esc(x.name) + ' from this shift">' + svg('close') + '</button></div></div>';
     }).join('');
     return '<section class="line' + (collapsed ? ' collapsed' : '') + '">' +
       '<button class="line-h" data-act="toggleShift" data-i="' + i + '" aria-expanded="' + (!collapsed) + '">' +
@@ -423,22 +459,27 @@
   function editShift(i) { shiftSheet(i); }
 
   /* One row per shift. A new shift is added from the same popup, so several can be made at once. */
-  function shRowHtml(lines, sh) {
-    const opts = lines.map(l => '<option' + (l === sh.line ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
-    return '<div class="sh-row"><div class="grid">' +
-      '<div class="field sh-line"><label>Production line</label><select class="sl">' + opts + '</select></div>' +
+  /* One time slot. The line is chosen once at the top of the popup, so all slots are for that line. */
+  function shRowHtml(sh, editing) {
+    return '<div class="sh-row"><div class="sh-top"><b>' + (editing ? 'Shift' : 'Time slot') + '</b>' +
+      (editing ? '' : '<button type="button" class="icon-btn rm" data-act="shRowDel" aria-label="Remove time slot">' + svg('close') + '</button>') + '</div>' +
+      '<div class="grid">' +
       '<div class="field"><label>Start</label><input class="ss" type="time" value="' + esc(sh.start) + '"></div>' +
-      '<div class="field"><label>End</label><input class="se" type="time" value="' + esc(sh.end || '') + '"></div></div>' +
-      '<div class="sh-x"><button type="button" class="btn sm ghost" data-act="shRowDel">Remove</button></div></div>';
+      '<div class="field"><label>End (8 hours, you can change it)</label><input class="se" type="time" value="' + esc(sh.end || '') + '"' + (sh.manual ? ' data-manual="1"' : '') + '></div>' +
+      '</div></div>';
   }
 
   function shiftSheet(i) {
     const lines = S.boot.lines || [];
     if (!lines.length) return toast('No production lines yet. Add them in the Lines_Duties sheet.', true);
     const editing = i >= 0;
-    const first = editing ? S.ed.shifts[i] : { line: lines[0], start: '06:00', end: '14:00' };
-    const body = '<div id="shRows">' + shRowHtml(lines, first) + '</div>' +
-      (editing ? '' : '<button type="button" class="btn ghost block" data-act="shRowAdd">+ Add another shift</button>');
+    const cur = editing ? S.ed.shifts[i] : null;
+    const first = editing ? { start: cur.start, end: cur.end || '', manual: true } : { start: '06:00', end: plus8('06:00') };
+    const chosen = editing ? cur.line : lines[0];
+    const opts = lines.map(l => '<option' + (l === chosen ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
+    const body = '<div class="field"><label for="shLine">Production line</label><select id="shLine">' + opts + '</select></div>' +
+      '<div id="shRows">' + shRowHtml(first, editing) + '</div>' +
+      (editing ? '' : '<button type="button" class="btn ghost block" data-act="shRowAdd">+ Add another time slot</button>');
     openSheet(editing ? 'Edit shift' : 'Add shifts', body,
       '<button class="btn ghost" data-act="closeSheet">Cancel</button>' +
       '<button class="btn primary" data-cb="' + cb(() => applyShifts(i)) + '">' + (editing ? 'Save shift' : 'Add shifts') + '</button>');
@@ -447,22 +488,22 @@
   function shRowAdd() {
     const rows = document.querySelectorAll('#shRows .sh-row');
     const last = rows[rows.length - 1];
-    const line = last ? last.querySelector('.sl').value : '';
     const start = last ? last.querySelector('.se').value : '';
     const tmp = document.createElement('div');
-    tmp.innerHTML = shRowHtml(S.boot.lines || [], { line: line, start: start, end: '' });
+    tmp.innerHTML = shRowHtml({ start: start, end: plus8(start) }, false);
     document.getElementById('shRows').appendChild(tmp.firstChild);
   }
 
   function applyShifts(i) {
+    const line = document.getElementById('shLine').value;
+    if (!line) return toast('Choose a production line', true);
     const rows = Array.prototype.slice.call(document.querySelectorAll('#modalRoot .sh-row'));
-    if (!rows.length) return toast('Add at least one shift', true);
+    if (!rows.length) return toast('Add at least one time slot', true);
     const items = [];
     for (const r of rows) {
-      const line = r.querySelector('.sl').value, start = r.querySelector('.ss').value, end = r.querySelector('.se').value;
-      if (!line) return toast('Choose a production line for every shift', true);
-      if (!start) return toast('Enter a start time for every shift', true);
-      if (end && end <= start) return toast('End time must be after the start time (' + line + ')', true);
+      const start = r.querySelector('.ss').value, end = r.querySelector('.se').value;
+      if (!start) return toast('Enter a start time for every slot', true);
+      if (end && end === start) return toast('End time cannot be the same as the start time', true);
       items.push({ line: line, start: start, end: end });
     }
     if (i >= 0) Object.assign(S.ed.shifts[i], items[0]);
@@ -650,6 +691,7 @@
       if (!quiet) toast('Saved');
       loadDays();
       renderEditor();
+      if (S.reloadPending) return location.reload();
       return d;
     } catch (e) { handleErr(e); return null; }
   }
@@ -891,16 +933,27 @@
   }
 
   /* ---------- More, team and tasks ---------- */
+  /* Settings page: profile card, grouped rows with icons. */
   function viewMore() {
     const s = S.boot.settings || {};
-    return '<div class="wrap">' + topbar('More') +
-      '<div class="card"><b>' + esc(s.COMPANY_NAME || 'Kisaan') + '</b>' +
-      '<p class="muted" style="margin:4px 0 0">Signed in as ' + esc(S.user) + (S.setup ? ' · setup mode: any name can manage until a Manager is set' : '') + '</p></div>' +
-      '<button class="menu-item" data-act="team">Team &amp; tasks</button>' +
-      '<button class="menu-item" data-act="whatsNewNow">What\'s new</button>' +
-      '<button class="menu-item" data-act="checkUpdate">Check for updates</button>' +
-      '<button class="menu-item" data-act="signOut">Sign out</button>' +
-      '<p class="ver">Version ' + esc(window.KR_VERSION) + '</p></div>';
+    const dark = isDark();
+    const initials = String(S.user || '?').split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase();
+    const row = (act, icon, title, sub, extra) => '<button class="set-row" data-act="' + act + '"><span class="set-ic">' + svg(icon) + '</span>' +
+      '<span class="set-t"><b>' + title + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' + (extra || svg('chev')) + '</button>';
+    const sw = '<span class="switch' + (dark ? ' on' : '') + '" aria-hidden="true"><i></i></span>';
+    return '<div class="wrap"><header class="topbar"><div class="ttl">Settings</div></header>' +
+      '<div class="profile"><span class="avatar">' + esc(initials) + '</span><div><b>' + esc(S.user) + '</b>' +
+      '<small>' + (S.role === 'manager' ? 'Manager' : 'Staff') + ' · ' + esc(s.COMPANY_NAME || 'Kisaan') + '</small></div></div>' +
+      '<div class="set-h">Planning</div><div class="set-g">' +
+      row('team', 'people', 'Team & tasks', 'Names, roles and the task list') +
+      '</div><div class="set-h">Appearance</div><div class="set-g">' +
+      row('toggleTheme', 'moon', 'Dark mode', dark ? 'On' : 'Off', sw) +
+      '</div><div class="set-h">App</div><div class="set-g">' +
+      row('whatsNewNow', 'info', "What's new", 'Version ' + window.KR_VERSION) +
+      row('checkUpdate', 'refresh', 'Check for updates', 'Updates install on their own') +
+      '</div><div class="set-h">Account</div><div class="set-g">' +
+      row('signOut', 'logout', 'Sign out', 'Signed in as ' + S.user) +
+      '</div><p class="ver">Daily Staff Roster Plan · v' + esc(window.KR_VERSION) + '</p></div>';
   }
 
   function viewTeam() {
@@ -987,20 +1040,23 @@
       '<button class="btn primary block" data-act="closeSheet">Got it</button>');
   }
 
+  /* Updates install by themselves: the new version takes over and the page reloads (after a save if the editor has changes). */
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
+    const activate = w => { if (w) w.postMessage({ type: 'SKIP_WAITING' }); };
     navigator.serviceWorker.register('sw.js').then(reg => {
-      const offer = w => { if (w && navigator.serviceWorker.controller) { S.waiting = w; render(); } };
-      if (reg.waiting) offer(reg.waiting);
+      S.reg = reg;
+      if (reg.waiting && navigator.serviceWorker.controller) activate(reg.waiting);
       reg.addEventListener('updatefound', () => {
         const w = reg.installing; if (!w) return;
-        w.addEventListener('statechange', () => { if (w.state === 'installed') offer(reg.waiting || w); });
+        w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) activate(w); });
       });
-      S.reg = reg;
     }).catch(() => { });
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (S.updating && !reloaded) { reloaded = true; location.reload(); }
+      if (reloaded) return; reloaded = true;
+      if (S.ed && S.ed.dirty) { S.reloadPending = true; return toast('A new version is ready. It loads after you save.'); }
+      location.reload();
     });
   }
 
@@ -1027,6 +1083,7 @@
       if (S.tab === 'people') loadFull(dayRosters().map(r => r.id));
     },
     shRowAdd: () => shRowAdd(),
+    toggleTheme: () => toggleTheme(),
     shRowDel: el => el.closest('.sh-row').remove(),
     who: el => chooseWho(el.dataset.n),
     pinBack: () => { S.who = []; S.loginMsg = ''; S.pin = ''; renderLogin(); },
@@ -1101,6 +1158,7 @@
 
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset && el.dataset.in;
+    autoEnd(el);
     if (!k) return;
     if (k === 'filter') return filterRows(el.value);
     if (k === 'pickDate') return selectDate(el.value);
@@ -1131,12 +1189,14 @@
 
   function start() {
     try { history.replaceState({ kr: 'base' }, ''); } catch (_) { }
+    applyTheme(store.get('theme'));
     registerSW();
+    setInterval(() => { const c = $('#clk'); if (c) c.textContent = nowTime(); }, 15000);
     if (S.pin && S.user) {
       const cached = store.get('boot');
       S.view = 'app';
-      if (cached) { applyBoot(cached); render(); }
-      else render();
+      if (cached) applyBoot(cached);
+      render();
       refresh();
     } else {
       S.view = 'login'; render();

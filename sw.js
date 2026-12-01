@@ -11,6 +11,7 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
+  self.clients.claim();
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('kr-') && k !== CACHE).map(k => caches.delete(k)))));
 });
 

@@ -56,7 +56,7 @@
       pages.push(cv); y = M;
       if (contd) {
         font('bold 36px Arial', GREEN);
-        ctx.fillText((s.COMPANY_NAME || 'Shift Roster') + ' · ' + fmtDate(d.date) + ' (continued)', M, y);
+        ctx.fillText((s.COMPANY_NAME || 'Daily Staff Roster Plan') + ' · ' + fmtDate(d.date) + ' (continued)', M, y);
         y += 70;
         tableHead();
       }
@@ -66,7 +66,7 @@
     function header() {
       let x = M;
       if (logo) { ctx.drawImage(logo, M, M, 130, 130); x = M + 130 + 30; }
-      font('bold 60px Arial', GREEN); ctx.fillText(s.COMPANY_NAME || 'Shift Roster', x, M + 4);
+      font('bold 60px Arial', GREEN); ctx.fillText(s.COMPANY_NAME || 'Daily Staff Roster Plan', x, M + 4);
       font('32px Arial', MUTE); ctx.fillText(s.SUB_TITLE || '', x, M + 74);
       font('bold 40px Arial', INK); ctx.fillText(d.title || 'Roster', x, M + 118);
       ctx.textAlign = 'right'; font('bold 36px Arial', GREEN); ctx.fillText(fmtDate(d.date), W - M, M + 8); ctx.textAlign = 'left';
