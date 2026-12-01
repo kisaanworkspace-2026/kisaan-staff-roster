@@ -1,0 +1,168 @@
+/* Daily Staff Roster Plan - visual theme (v3.4).
+ * Colours, type, spacing, shapes and motion only. Behaviour lives in app.js and is not changed here.
+ * Design language follows the Kisaan Butter Tracker: brand green, warm paper background, soft cards,
+ * blurred sticky bars, bottom sheets, inline button spinners, and a side menu on desktop. */
+:root{
+  --g:#17451f; --g2:#1f5a29; --gs:#e5efe7; --gl:#cfe0d3; --gold:#c8923a; --gtxt:#17451f;
+  --bg:#f4f2ec; --card:#ffffff; --ink:#13201a; --ink2:#3b4741; --mute:#6b756f; --line:#e7e3d8; --line2:#d9d4c6;
+  --warn-bg:#fdf0db; --warn-line:#efd08f; --warn-ink:#a85a00;
+  --bad:#b42318; --bad-bg:#fdeceb; --ok-bg:#e3f3e8; --ok-ink:#1c7a3d;
+  --r:16px; --rs:12px;
+  --sh1:0 1px 2px rgba(20,32,26,.05),0 1px 1px rgba(20,32,26,.03);
+  --sh2:0 4px 16px rgba(20,32,26,.07),0 1px 3px rgba(20,32,26,.05);
+  --sh3:0 20px 50px rgba(10,20,14,.25);
+  --font:Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --g:#3d9a58; --g2:#4aad66; --gs:#16291c; --gl:#2c4a35; --gtxt:#9fe3b5; --gold:#e8b155;
+    --bg:#0d1310; --card:#151c18; --ink:#eef3ee; --ink2:#c9d3cc; --mute:#92a097; --line:#26302a; --line2:#34413a;
+    --warn-bg:#33260e; --warn-line:#6b5420; --warn-ink:#e8b155;
+    --bad:#f2877c; --bad-bg:#35191a; --ok-bg:#14301f; --ok-ink:#5fc283;
+    --sh1:none; --sh2:none; --sh3:0 20px 50px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"]{
+  --g:#3d9a58; --g2:#4aad66; --gs:#16291c; --gl:#2c4a35; --gtxt:#9fe3b5; --gold:#e8b155;
+  --bg:#0d1310; --card:#151c18; --ink:#eef3ee; --ink2:#c9d3cc; --mute:#92a097; --line:#26302a; --line2:#34413a;
+  --warn-bg:#33260e; --warn-line:#6b5420; --warn-ink:#e8b155;
+  --bad:#f2877c; --bad-bg:#35191a; --ok-bg:#14301f; --ok-ink:#5fc283;
+  --sh1:none; --sh2:none; --sh3:0 20px 50px rgba(0,0,0,.6);
+}
+
+/* base type */
+body{font-family:var(--font);font-size:15px;line-height:1.45;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+h1,h2,h3{letter-spacing:-.02em;font-weight:800}
+.muted{color:var(--mute)}
+.topbar{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line);min-height:62px;padding:10px 4px 10px 0}
+.topbar .ttl{font-weight:800;font-size:18px;letter-spacing:-.015em}
+.topbar .tb-r{font-size:12.5px;font-weight:600}
+.brand{border-radius:14px;border:1px solid var(--line);box-shadow:var(--sh1)}
+.sec-h h2{font-size:15px;font-weight:700}
+.sec-h .muted{font-size:12.5px}
+
+/* buttons: solid brand, soft secondary, inline spinner that keeps the label readable */
+.btn{border-radius:12px;min-height:46px;padding:0 18px;font-weight:700;font-size:15px;box-shadow:none;transition:transform .08s,opacity .15s,background .15s}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--g);color:#fff}
+.btn.primary:hover{background:var(--g2)}
+.btn.ghost,.btn.line{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
+.btn.ghost:hover,.btn.line:hover{background:var(--bg)}
+.btn.danger{background:transparent;color:var(--bad);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bad) 30%,transparent)}
+.btn.danger:hover{background:var(--bad-bg)}
+.btn.sm{min-height:38px;padding:0 14px;font-size:14px;border-radius:10px}
+.btn[disabled]{opacity:.55}
+.btn.busy{color:var(--ink)!important}
+.btn.primary.busy{color:#fff!important}
+.btn.busy::after{position:static;width:16px;height:16px;margin:0;border:2px solid color-mix(in srgb,currentColor 30%,transparent);border-top-color:currentColor;flex:none}
+.btn.danger.busy::after{border-top-color:var(--bad)}
+.icon-btn{border-radius:12px}
+.icon-btn:hover{background:var(--gs)}
+
+/* inputs */
+.field label,label.f{font-size:12.5px;font-weight:600;color:var(--mute)}
+.field input,.field select,.search,textarea{border:1px solid var(--line2);border-radius:var(--rs);background:var(--card);min-height:48px;font-size:16px}
+.field input:focus,.field select:focus,.search:focus,textarea:focus{outline:0;border-color:var(--g);box-shadow:0 0 0 3px color-mix(in srgb,var(--g) 20%,transparent)}
+.datechip{border-radius:12px;background:var(--card);box-shadow:var(--sh1);border-color:var(--line)}
+.datechip svg{color:var(--g)}
+.search{padding:0 14px}
+
+/* cards, chips, alerts */
+.card,.rcard,.stat,.line,.pbtn,.prow3 .icon-btn,.empty,.set-g,.profile{border-radius:var(--r);box-shadow:var(--sh1)}
+.rcard,.card{border-color:var(--line)}
+.chip{border-radius:99px;background:var(--gs);color:var(--gtxt);border:0;font-size:12px;font-weight:700;padding:3px 10px;min-height:0}
+.chip.ok{background:var(--ok-bg);color:var(--ok-ink)}
+.chip.warn{background:var(--warn-bg);color:var(--warn-ink);border:0}
+.sub{font-size:12px;letter-spacing:.06em;font-weight:700}
+
+/* home hero and stat tiles */
+.hero{background:linear-gradient(135deg,#17451f 0%,#1f5a29 55%,#2a7336 100%);color:#fff;border-radius:22px;padding:22px 20px;box-shadow:var(--sh2);position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.14),transparent 65%);pointer-events:none}
+.hero small{opacity:.85;font-size:13px;font-weight:600}
+.hero h1{color:#fff;font-size:26px;margin:4px 0 0;letter-spacing:-.03em}
+.hero-btn{background:#fff;color:#17451f;border-radius:12px;position:relative;z-index:1}
+.hero-btn:hover{background:#f1f5f2}
+.stat{position:relative;padding:14px 14px 13px 17px;overflow:hidden}
+.stat::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--g)}
+.stat b{font-size:28px;letter-spacing:-.03em;line-height:1.05}
+.stat span{font-size:12.5px;font-weight:500}
+.dayhead{margin:24px 2px 10px}
+.dayhead span{font-size:12px;letter-spacing:.07em;text-transform:capitalize;color:var(--mute);font-weight:700}
+.dayhead small{font-size:12px;color:var(--mute);font-weight:600}
+
+/* roster rows: date box, title, meta, chevron */
+.rrow{border-radius:var(--r);border-color:var(--line);box-shadow:var(--sh1);transition:border-color .15s,transform .08s}
+.rrow:hover{border-color:var(--line2)}
+.rrow:active{transform:scale(.995);background:var(--card)}
+.rrow > svg{color:var(--mute)}
+.dtile{width:52px;height:58px;border-radius:12px;background:var(--bg);border:1px solid var(--line);color:var(--ink)}
+.dtile b{font-size:21px;color:var(--ink)}
+.dtile small{color:var(--mute);font-size:11px;letter-spacing:.06em}
+.rbody b{font-size:15px;font-weight:700}
+.rbody small{font-size:12.5px}
+
+/* people */
+.pbtn{border-color:var(--line);box-shadow:var(--sh1);border-radius:var(--r)}
+.pbtn:hover{border-color:var(--line2)}
+.av{background:var(--gs);color:var(--gtxt)}
+.prow3 .icon-btn{border-radius:12px}
+
+/* time slots and choices */
+.slotchip{border-radius:14px;border-color:var(--line2);background:var(--card)}
+.slotchip.on{border-color:var(--g);background:var(--ok-bg);box-shadow:0 0 0 1px var(--g) inset}
+.tpick{border-radius:12px;border-color:var(--line2)}
+.cur{border-radius:14px;border-color:var(--line)}
+
+/* editor: time-slot groups */
+.line{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--g)}
+.line-h{min-height:56px}
+.line-h h3{font-size:15px;font-weight:800;text-transform:none;letter-spacing:-.01em}
+.line-h .meta{font-size:12.5px}
+.slot{border-top:1px solid var(--line)}
+.prow{border-bottom:1px solid var(--line)}
+.note{border-radius:var(--r);border-color:var(--warn-line)}
+.dock{background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(20,32,26,.05)}
+.dock .btn{min-height:50px;border-radius:14px;font-size:15px}
+
+/* bottom sheets (mobile) and centred dialogs (desktop) */
+.backdrop{background:rgba(8,16,11,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.sheet{background:var(--bg);border-radius:24px 24px 0 0;box-shadow:var(--sh3);animation:sheetUp .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:.4}}
+@keyframes sheetPop{from{transform:translate(-50%,24px);opacity:.4}}
+.sheet .grab{background:var(--line2)}
+.sheet .sh h3{font-size:19px;font-weight:800}
+.sheet .sh .icon-btn{width:36px;height:36px;border-radius:50%;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+.sheet .sb{padding-top:4px}
+.sheet .sf{background:var(--card);border-top:1px solid var(--line)}
+.sheet .pick{border-radius:14px;box-shadow:var(--sh1)}
+
+/* toasts */
+#toasts .toast{background:#14201a;color:#fff;border-radius:14px;font-weight:500;font-size:14px;box-shadow:var(--sh3);padding:12px 16px}
+#toasts .toast.warn{background:#a6281c;color:#fff}
+:root[data-theme="dark"] #toasts .toast{background:#eef3ee;color:#0d1310}
+
+/* bottom tabs */
+.tabbar{background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+.tabbar button{color:var(--mute);font-size:11.5px;font-weight:600;border-radius:14px}
+.tabbar button.on{color:var(--g);background:var(--gs)}
+
+/* sign-in */
+.login-card{border-radius:22px;box-shadow:var(--sh2);padding:30px 24px}
+.login-card .logo{width:132px;height:auto;background:none;border-radius:0;padding:0;box-shadow:none}
+.login-card h1{font-size:22px;font-weight:800;letter-spacing:-.02em}
+.who-row{border-radius:16px;border-color:var(--line);box-shadow:var(--sh1);min-height:56px;font-weight:700}
+.who-row:hover{border-color:var(--g)}
+.who-row.busy::after{border-color:color-mix(in srgb,var(--g) 25%,transparent);border-top-color:var(--g)}
+
+/* desktop: brand in the side menu, wide content, centred dialogs */
+@media (min-width:900px){
+  body.shell .tabbar{box-shadow:none;background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}
+  body.shell .tabbar::before{content:"";display:block;height:72px;margin:4px 6px 22px;background:url(assets/kisaan-logo.jpg) left center/contain no-repeat}
+  body.shell .tabbar button{border-radius:12px}
+  body.shell .tabbar button.on{background:var(--gs)}
+  body.shell .wrap{padding-top:20px}
+  body.shell .topbar{border-bottom:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+  .sheet{animation:sheetPop .2s cubic-bezier(.2,.8,.2,1)}
+  .sheet{border-radius:24px}
+  .dock{border-radius:0}
+}

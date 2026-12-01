@@ -3,7 +3,7 @@
  * cache as fallback. The page only reloads when the user taps "Update". */
 importScripts('version.js');
 const CACHE = 'kr-' + self.KR_VERSION;
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'pdf.js', 'config.js', 'version.js', 'manifest.webmanifest',
+const SHELL = ['./', 'index.html', 'app.css', 'theme.css', 'app.js', 'pdf.js', 'config.js', 'version.js', 'manifest.webmanifest',
   'assets/icon-192.png', 'assets/icon-512.png', 'assets/kisaan-logo.jpg'];
 
 self.addEventListener('install', e => {

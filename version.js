@@ -1,8 +1,29 @@
 /* SINGLE SOURCE OF TRUTH FOR THE VERSION.
  * On every release: bump KR_VERSION and add notes at the TOP of KR_NOTES.
  * "What's new" opens once per release. An "Update" bar appears when a newer version is deployed. */
-self.KR_VERSION = '3.2.0';
+self.KR_VERSION = '3.4.0';
 self.KR_NOTES = [
+  {
+    v: '3.4.0', date: '2026-12-01', title: 'New look',
+    items: [
+      'New colours, type and spacing, matching the Butter Tracker design.',
+      'Buttons show a spinner beside their label while they work.',
+      'Sheets and dialogs have softer corners, blur and a clearer header.',
+      'Desktop side menu shows the Kisaan logo.'
+    ]
+  },
+  {
+    v: '3.3.0', date: '2026-12-01', title: 'Redesign, faster saving, desktop layout',
+    items: [
+      'New Home: greeting, today at a glance, and all planned rosters grouped by day.',
+      'Save & PDF no longer stops with an error. The PDF is built while the roster saves.',
+      'Shifts: adding a new time slot folds the other production lines away.',
+      'Staff tab: add and edit people, and plan today by tapping a name. No calendar here.',
+      'Templates can be edited, then saved back under the same name.',
+      'Desktop: side menu and wider layout. Roster titles no longer repeat the date.',
+      'Signing in opens straight away from your last session, then refreshes.'
+    ]
+  },
   {
     v: '3.2.0', date: '2026-12-01', title: 'Faster planning and clearer screens',
     items: [

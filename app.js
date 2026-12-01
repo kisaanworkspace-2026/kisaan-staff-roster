@@ -40,7 +40,7 @@
     info: 'M12 16v-4M12 8h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
     refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5',
     logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
-    chev: 'M9 6l6 6-6 6'
+    chev: 'M9 6l6 6-6 6', edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'
   };
   const svg = (n, cls) => '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ICON[n] + '"/></svg>';
 
@@ -198,26 +198,28 @@
 
   async function chooseWho(name) {
     S.user = name;
+    const cached = store.get('boot');
+    if (cached && store.get('bootUser') === name) {
+      ses.set('pin', S.pin); ses.set('user', S.user);
+      S.typedPin = ''; S.who = []; S.loginMsg = '';
+      applyBoot(cached); S.view = 'app'; S.tab = 'home'; render(); loadDays();
+    }
     try {
       const j = await api('bootstrap');
       ses.set('pin', S.pin); ses.set('user', S.user);
-      S.typedPin = '';
-      S.who = []; S.loginMsg = '';
-      applyBoot(j);
-      S.view = 'app'; S.tab = 'home';
-      render();
-      loadDays();
-      whatsNew();
+      S.typedPin = ''; S.who = []; S.loginMsg = '';
+      applyBoot(j); S.view = 'app'; S.tab = 'home';
+      render(); loadDays(); whatsNew();
     } catch (e) {
-      S.user = '';
-      S.loginMsg = e.message;
+      if (S.boot && S.view === 'app') return handleErr(e);
+      S.user = ''; S.loginMsg = e.message;
       renderLogin();
     }
   }
 
   function applyBoot(j) {
     S.boot = j; S.role = j.role; S.setup = !!j.setup;
-    store.set('boot', j);
+    store.set('boot', j); store.set('bootUser', S.user);
   }
 
   function logout(msg) {
@@ -250,6 +252,7 @@
 
   /* ---------- render dispatch ---------- */
   function render() {
+    document.body.classList.remove('shell');
     if (S.view === 'login') return renderLogin();
     if (!S.boot) {
       $('#app').innerHTML = '<div class="boot"><img src="assets/icon-192.png" alt=""><div class="skel" style="width:160px;height:14px"></div></div>';
@@ -257,6 +260,7 @@
     }
     if (S.view === 'edit') return renderEditor();
     const body = S.tab === 'people' ? viewPeople() : S.tab === 'templates' ? viewTemplates() : S.tab === 'more' ? viewMore() : S.tab === 'team' ? viewTeam() : viewHome();
+    document.body.classList.add('shell');
     $('#app').innerHTML = body + updateBar() + tabbar();
   }
   /* ---------- home: week strip, day rosters ---------- */
@@ -290,20 +294,39 @@
     store.set('theme', next); applyTheme(next); render();
   }
 
+  function greeting() { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
+  function dayLabel(d) {
+    const t = TODAY();
+    if (d === t) return 'Today';
+    if (d === addDays(t, 1)) return 'Tomorrow';
+    if (d === addDays(t, -1)) return 'Yesterday';
+    return parseYmd(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+  }
+  function rosterRow(r, d) {
+    const p = parseYmd(d);
+    return '<button class="rrow" data-act="openRoster" data-id="' + esc(r.id) + '">' +
+      '<span class="dtile"><b>' + p.getDate() + '</b><small>' + p.toLocaleDateString('en-GB', { month: 'short' }) + '</small></span>' +
+      '<span class="rbody"><b>' + esc(r.title || 'Roster') + '</b>' +
+      '<small>' + r.shifts + (r.shifts === 1 ? ' time slot' : ' time slots') + ' · ' + r.staff + (r.staff === 1 ? ' person' : ' people') + '</small>' +
+      '<small class="by">Planned by ' + esc(r.plannedBy || '—') + '</small></span>' + svg('chev') + '</button>';
+  }
   function viewHome() {
-    const today = TODAY(), tom = addDays(today, 1), yest = addDays(today, -1);
+    const today = TODAY(), t = S.days[today] || [];
+    const weekCount = Object.keys(S.days).filter(d => d >= today && d <= addDays(today, 6)).reduce((a, d) => a + (S.days[d] || []).length, 0);
+    const peopleToday = t.reduce((a, r) => a + (r.staff || 0), 0);
+    const slotsToday = t.reduce((a, r) => a + (r.shifts || 0), 0);
     const dates = Object.keys(S.days).filter(d => (S.days[d] || []).length).sort();
-    const label = d => d === today ? 'Today · ' + shortDate(d) : d === tom ? 'Tomorrow · ' + shortDate(d) : d === yest ? 'Yesterday · ' + shortDate(d) : longDate(d);
-    const groups = dates.map(d => '<div class="dayhead">' + esc(label(d)) + '</div>' + S.days[d].map(r =>
-      '<div class="rcard"><div class="t"><b>' + esc(r.title || 'Roster') + '</b><span class="chip">' + r.shifts + ' shifts</span></div>' +
-      '<div class="m">' + r.staff + (r.staff === 1 ? ' person' : ' people') + ' · ' + esc(r.plannedBy || '—') + '</div>' +
-      '<button class="btn sm ghost" data-act="openRoster" data-id="' + esc(r.id) + '">Open &amp; edit</button></div>').join('')).join('');
-    return '<div class="wrap"><header class="topbar"><img class="brand" src="assets/kisaan-logo.jpg" alt="Kisaan">' +
-      '<div class="ttl">Daily Staff Roster Plan</div></header>' +
-      '<section class="now"><div class="clk" id="clk">' + nowTime() + '</div><div class="ndate">' + esc(nowDate()) + '</div></section>' +
-      '<div class="sec-h"><h2>Planned rosters</h2></div>' +
-      (groups || '<div class="empty"><h3>No rosters planned yet</h3><p class="muted">Tap New roster to plan a day.</p></div>') +
-      '<button class="btn primary block" style="margin-top:14px" data-act="newRoster">' + svg('plus') + ' New roster</button></div>';
+    const first = String(S.user || '').split(/\s+/)[0] || '';
+    const stat = (n, label) => '<div class="stat"><b>' + n + '</b><span>' + label + '</span></div>';
+    const lists = dates.map(d => '<div class="dayhead"><span>' + esc(dayLabel(d)) + '</span><small>' + S.days[d].length + (S.days[d].length === 1 ? ' roster' : ' rosters') + '</small></div>' +
+      '<div class="rlist">' + S.days[d].map(r => rosterRow(r, d)).join('') + '</div>').join('');
+    return '<div class="wrap"><header class="hdr"><img class="brand" src="assets/kisaan-logo.jpg" alt="Kisaan">' +
+      '<div class="hdr-t"><b>Daily Staff Roster Plan</b><small>' + esc(longDate(today)) + '</small></div>' +
+      '<div class="clk" id="clk">' + nowTime() + '</div></header>' +
+      '<section class="hero"><div><small>' + greeting() + (first ? ', ' + esc(first) : '') + '</small><h1>Plan your shifts</h1></div>' +
+      '<button class="btn hero-btn" data-act="newRoster">' + svg('plus') + ' New roster</button></section>' +
+      '<div class="stats">' + stat(t.length, 'Rosters today') + stat(slotsToday, 'Time slots today') + stat(peopleToday, 'People today') + stat(weekCount, 'Next 7 days') + '</div>' +
+      (lists || '<div class="empty"><h3>No rosters planned yet</h3><p class="muted">Tap New roster to plan a day.</p></div>') + '</div>';
   }
 
   /* Covers yesterday to 30 days ahead, plus the day on screen, so a roster saved on any of them shows on Home. */
@@ -329,11 +352,11 @@
 
   /* ---------- starting and opening rosters ---------- */
   function blankDraft(date) {
-    return { id: '', date: date, title: 'Roster ' + shortDate(date), plannedBy: S.user, note: '', off: [], shifts: [], closed: {}, dirty: true, savedAt: '' };
+    return { id: '', date: date, title: 'Daily roster', plannedBy: S.user, note: '', off: [], shifts: [], open: {}, dirty: true, savedAt: '' };
   }
 
   function fromRoster(r) {
-    return { id: r.id, date: r.date, title: r.title || 'Roster', plannedBy: r.plannedBy || S.user, note: r.note || '', off: r.off || [], shifts: r.shifts || [], closed: {}, dirty: false, savedAt: r.savedAt || '' };
+    return { id: r.id, date: r.date, title: r.title || 'Roster', plannedBy: r.plannedBy || S.user, note: r.note || '', off: r.off || [], shifts: r.shifts || [], open: {}, dirty: false, savedAt: r.savedAt || '' };
   }
 
   function newRoster() { startSheet(); }
@@ -368,10 +391,37 @@
     try {
       const j = await api('templateGet', { name: name });
       const d = blankDraft(date);
-      d.title = name + ' · ' + shortDate(date);
+      d.title = name;
       d.shifts = j.shifts || [];
       S.date = date;
       S.ed = d; enterEdit(); render();
+    } catch (e) { handleErr(e); }
+  }
+
+  /* Templates can be edited: the same editor, saved back under the template name. */
+  async function startTplEdit(name) {
+    closeSheetDom();
+    try {
+      const j = await api('templateGet', { name: name });
+      const d = blankDraft(TODAY());
+      d.title = name; d.tpl = name; d.shifts = j.shifts || []; d.dirty = false;
+      S.ed = d; enterEdit(); render();
+    } catch (e) { handleErr(e); }
+  }
+
+  async function saveTplEdit() {
+    const d = S.ed; if (!d || !d.tpl) return;
+    const name = String(d.title || '').trim();
+    if (!name) return toast('Give the template a name', true);
+    if (!d.shifts.length) return toast('Add at least one time slot', true);
+    try {
+      await api('templateSave', { name: name, shifts: d.shifts.map(s => ({ line: s.line, start: s.start, end: s.end || '', tasks: s.tasks, staff: s.staff })) });
+      if (d.tpl.toLowerCase() !== name.toLowerCase()) await api('templateDelete', { name: d.tpl });
+      const list = (S.boot.templates || []).filter(t => t.name !== d.tpl && t.name.toLowerCase() !== name.toLowerCase());
+      list.push({ name: name, savedBy: S.user, savedAt: '', shifts: d.shifts.length });
+      list.sort((a, b) => byName(a.name, b.name));
+      S.boot.templates = list; store.set('boot', S.boot);
+      d.dirty = false; leaveEditor(); toast('Template saved');
     } catch (e) { handleErr(e); }
   }
 
@@ -416,28 +466,32 @@
   }
 
   function renderEditor() {
-    const d = S.ed, people = uniquePeople(d);
+    const d = S.ed, people = uniquePeople(d), isTpl = !!d.tpl;
+    document.body.classList.remove('shell');
     const offHtml = d.off.length
       ? '<div class="chips">' + d.off.map((o, k) => '<span class="chip warn">' + esc(o.name) + (o.reason ? ' · ' + esc(o.reason) : '') + ' <button class="icon-btn" data-act="removeOff" data-k="' + k + '" aria-label="Remove">' + svg('close') + '</button></span>').join('') + '</div>'
       : '<p class="muted">Nobody marked.</p>';
-    const emptyShifts = '<div class="empty"><h3>No shifts yet</h3><p class="muted">Tap Add shift, pick the line and time, then add people.</p></div>';
+    const emptyShifts = '<div class="empty"><h3>No time slots yet</h3><p class="muted">Tap Add shift, pick the line and time, then add people.</p></div>';
     const groups = lineGroups();
-    $('#app').innerHTML = '<div class="wrap">' +
-      '<header class="topbar"><button class="icon-btn" data-act="backHome" aria-label="Back">' + svg('back') + '</button>' +
-      '<div class="ttl"><input class="ed-title" data-in="title" value="' + esc(d.title) + '" aria-label="Roster title"></div>' +
-      '<div class="tb-r">' + (d.dirty ? 'Not saved' : 'Saved') + '</div></header>' +
-      '<label class="datechip">' + svg('cal') + '<span>' + esc(longDate(d.date)) + '</span>' +
-      '<input class="dinput" type="date" value="' + d.date + '" data-in="edDate" aria-label="Roster date"></label>' +
-      '<p class="muted sumline">' + d.shifts.length + ' time slots · ' + people + ' people</p>' +
-      '<div class="sec-h"><h2>Shifts</h2><button class="btn sm primary" data-act="addShift">' + svg('plus') + ' Add shift</button></div>' +
-      (groups.length ? groups.map(lineGroup).join('') : emptyShifts) +
+    const head = '<header class="topbar"><button class="icon-btn" data-act="backHome" aria-label="Back">' + svg('back') + '</button>' +
+      '<div class="ttl"><input class="ed-title" data-in="title" value="' + esc(d.title) + '" aria-label="' + (isTpl ? 'Template name' : 'Roster name') + '"></div>' +
+      '<div class="tb-r">' + (d.dirty ? 'Not saved' : 'Saved') + '</div></header>';
+    const dateBlock = isTpl ? '<p class="muted sumline">Template · a starting point for any day</p>'
+      : '<label class="datechip">' + svg('cal') + '<span>' + esc(longDate(d.date)) + '</span>' +
+        '<input class="dinput" type="date" value="' + d.date + '" data-in="edDate" aria-label="Roster date"></label>';
+    const rest = isTpl ? '' :
       '<div class="sec-h" style="margin-top:12px"><h2>Not on duty</h2><button class="btn sm ghost" data-act="addOff">+ Mark</button></div>' + offHtml +
       '<div class="note"><div class="h">Note for staff (bottom of the PDF)</div>' +
       '<textarea data-in="note" rows="3" maxlength="600" aria-label="Note for staff">' + esc(d.note) + '</textarea></div>' +
-      '<div style="text-align:center"><button class="link" data-act="saveTpl">Save as template</button></div>' +
-      '</div>' +
-      '<div class="dock"><button class="btn ghost" data-act="saveOnly">Save</button>' +
-      '<button class="btn primary" data-act="savePdf">' + svg('share') + ' Save &amp; PDF</button></div>';
+      '<div style="text-align:center"><button class="link" data-act="saveTpl">Save as template</button></div>';
+    const dock = isTpl
+      ? '<button class="btn ghost" data-act="backHome">Cancel</button><button class="btn primary" data-act="saveTplEdit">' + svg('check') + ' Save template</button>'
+      : '<button class="btn ghost" data-act="saveOnly">Save</button><button class="btn primary" data-act="savePdf">' + svg('share') + ' Save &amp; PDF</button>';
+    $('#app').innerHTML = '<div class="wrap">' + head + dateBlock +
+      '<p class="muted sumline">' + d.shifts.length + ' time slots · ' + people + ' people</p>' +
+      '<div class="sec-h"><h2>Shifts</h2><button class="btn sm primary" data-act="addShift">' + svg('plus') + ' Add shift</button></div>' +
+      (groups.length ? groups.map(lineGroup).join('') : emptyShifts) + rest + '</div>' +
+      '<div class="dock">' + dock + '</div>';
   }
 
   /* Time slots grouped by production line, in the order each line first appears. */
@@ -448,7 +502,7 @@
   }
 
   function lineGroup(g) {
-    const d = S.ed, open = !d.closed[g.line], names = {};
+    const d = S.ed, open = !!d.open[g.line], names = {};
     g.idx.forEach(i => d.shifts[i].staff.forEach(x => { names[x.name] = true; }));
     const n = Object.keys(names).length;
     return '<section class="line' + (open ? '' : ' collapsed') + '">' +
@@ -481,7 +535,7 @@
 
   function chipList(list) { return list.length ? '<div class="chips">' + list.map(t => '<span class="chip">' + esc(t) + '</span>').join('') + '</div>' : ''; }
 
-  function toggleLine(line) { S.ed.closed[line] = !S.ed.closed[line]; renderEditor(); }
+  function toggleLine(line) { S.ed.open[line] = !S.ed.open[line]; renderEditor(); }
 
   function addShift() { shiftSheet(-1); }
   function editShift(i) { shiftSheet(i); }
@@ -534,7 +588,10 @@
       items.push({ line: line, start: start, end: end });
     }
     if (i >= 0) Object.assign(S.ed.shifts[i], items[0]);
-    else items.forEach(it => S.ed.shifts.push(Object.assign({ tasks: [], staff: [] }, it)));
+    else {
+      items.forEach(it => S.ed.shifts.push(Object.assign({ tasks: [], staff: [] }, it)));
+      S.ed.open = {}; S.ed.open[line] = true;   // the new line opens; every other line folds away
+    }
     S.ed.dirty = true; closeSheet(); renderEditor();
     toast(items.length > 1 ? items.length + ' shifts added' : 'Shift saved');
   }
@@ -547,9 +604,9 @@
   }
 
   /* Filter any list in a sheet: rows carry data-tn (lower-case name). */
-  function filterRows(q) {
+  function filterRows(q, root) {
     q = String(q || '').trim().toLowerCase();
-    document.querySelectorAll('#modalRoot [data-tn]').forEach(el => { el.style.display = (!q || el.dataset.tn.indexOf(q) >= 0) ? '' : 'none'; });
+    document.querySelectorAll((root || '#modalRoot') + ' [data-tn]').forEach(el => { el.style.display = (!q || el.dataset.tn.indexOf(q) >= 0) ? '' : 'none'; });
   }
 
   /* Redraw the open sheet body but keep the search text. */
@@ -687,16 +744,16 @@
   }
 
   /* ---------- save, PDF, templates, leaving ---------- */
-  function payload() {
-    const d = S.ed;
+  function payload(d) {
+    d = d || S.ed;
     return {
       id: d.id, date: d.date, title: d.title, note: d.note, off: d.off,
       shifts: d.shifts.map(s => ({ line: s.line, start: s.start, end: s.end || '', tasks: s.tasks, staff: s.staff }))
     };
   }
 
-  function checkDraft() {
-    const d = S.ed;
+  function checkDraft(d) {
+    d = d || S.ed;
     if (!String(d.title || '').trim()) return 'Give the roster a title.';
     if (!d.shifts.length) return 'Add at least one shift.';
     if (!uniquePeople(d)) return 'Add at least one person to a shift.';
@@ -707,40 +764,47 @@
     return { id: d.id, date: d.date, title: d.title, plannedBy: d.plannedBy, note: d.note, off: d.off, shifts: d.shifts, savedAt: d.savedAt };
   }
 
-  async function saveDraft(quiet) {
-    const err = checkDraft();
+  /* The draft is captured first, so leaving the editor during the request cannot break the save. */
+  async function saveDraft(quiet, draft) {
+    const d = draft || S.ed;
+    if (!d) return null;
+    const err = checkDraft(d);
     if (err) { toast(err, true); return null; }
     try {
-      const j = await api('save', payload());
-      const d = S.ed;
+      const j = await api('save', payload(d));
       d.id = j.id; d.savedAt = j.savedAt; d.plannedBy = j.plannedBy || d.plannedBy; d.dirty = false;
       store.set('r.' + d.id, snapshot(d));
       if (!quiet) toast('Saved');
       loadDays();
-      renderEditor();
-      if (S.reloadPending) return location.reload();
+      if (S.view === 'edit' && S.ed === d) renderEditor();
+      if (S.reloadPending) { location.reload(); return null; }
       return d;
     } catch (e) { handleErr(e); return null; }
   }
 
+  async function buildFile(d) {
+    const blob = await window.RosterPdf.build({
+      settings: S.boot.settings || {}, title: d.title, date: d.date, plannedBy: d.plannedBy,
+      note: d.note, off: d.off, shifts: d.shifts.filter(s => s.staff.length)
+    });
+    const safe = String(d.title).replace(/[^a-z0-9]+/gi, '_').slice(0, 40);
+    return new File([blob], 'Roster_' + d.date + '_' + safe + '.pdf', { type: 'application/pdf' });
+  }
+
   async function savePdf() {
     if (S.pdfBusy) return;
-    const d = await saveDraft(true);
-    if (!d) return;
+    const d = S.ed; if (!d) return;
+    const err = checkDraft(d); if (err) return toast(err, true);
     S.pdfBusy = true; progress(1);
-    let file = null;
+    const fileP = buildFile(d).catch(() => null);
     try {
-      const blob = await window.RosterPdf.build({
-        settings: S.boot.settings || {}, title: d.title, date: d.date, plannedBy: d.plannedBy,
-        note: d.note, off: d.off, shifts: d.shifts.filter(s => s.staff.length)
-      });
-      const safe = String(d.title).replace(/[^a-z0-9]+/gi, '_').slice(0, 40);
-      file = new File([blob], 'Roster_' + d.date + '_' + safe + '.pdf', { type: 'application/pdf' });
-    } catch (e) {
-      toast('Could not make the PDF. Your roster is saved.', true);
+      const saved = await saveDraft(true, d);
+      if (!saved) return;
+      const file = await fileP;
+      leaveEditor();                      // back to Home; the roster is saved
+      if (file) donePdf(file);
+      else toast('Roster saved, but the PDF could not be made. Use Save & PDF again.', true);
     } finally { S.pdfBusy = false; progress(-1); }
-    leaveEditor();                       // back to Home straight away; the roster is saved
-    if (file) donePdf(file);
   }
 
   function donePdf(file) {
@@ -816,26 +880,29 @@
     return { parts: parts, offs: offs };
   }
 
-  function dayRosters() { return S.days[S.date] || []; }
+  function dayRosters() { return S.days[TODAY()] || []; }
+
+  async function loadTeam() {
+    if (S.teamLoaded) return;
+    const a = await api('staffList'); S.team = a.people || []; S.teamLoaded = true;
+  }
 
   function viewPeople() {
-    const rs = dayRosters();
+    const rs = dayRosters(), ini = n => String(n || '?').split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase();
     loadFull(rs.map(r => r.id));
     const rows = sortAZ(S.boot.staff || []).map(n => {
       const a = assignmentsOf(n);
-      const status = a.parts.length ? a.parts.join('; ') : (a.offs.length ? a.offs[0] : 'Not planned');
-      return '<button class="pick" data-act="personSheet" data-n="' + esc(n) + '" data-tn="' + esc(n.toLowerCase()) + '">' +
-        '<span class="pn">' + esc(n) + '<small>' + esc(status) + '</small></span>' +
-        '<span class="chip ' + (a.parts.length ? 'ok' : '') + '">' + (a.parts.length ? a.parts.length + (a.parts.length > 1 ? ' shifts' : ' shift') : 'Add') + '</span></button>';
+      const status = a.parts.length ? a.parts.join('; ') : (a.offs.length ? a.offs[0] : (rs.length ? 'Not planned today' : 'No roster today'));
+      return '<div class="prow3" data-tn="' + esc(n.toLowerCase()) + '">' +
+        '<button class="pbtn" data-act="personSheet" data-n="' + esc(n) + '"><span class="av">' + esc(ini(n)) + '</span>' +
+        '<span class="pn"><b>' + esc(n) + '</b><small>' + esc(status) + '</small></span>' +
+        (a.parts.length ? '<span class="chip ok">' + a.parts.length + (a.parts.length > 1 ? ' slots' : ' slot') + '</span>' : '') + '</button>' +
+        '<button class="icon-btn" data-act="personEdit" data-n="' + esc(n) + '" aria-label="Edit ' + esc(n) + '">' + svg('edit') + '</button></div>';
     }).join('');
-    const head = rs.length
-      ? '<p class="muted">Tap a name to add them to a shift and set their tasks. New tasks can be created there too.</p>'
-      : '<div class="empty"><h3>No roster for ' + esc(shortDate(S.date)) + '</h3><p class="muted">Create the shifts on Home first, then add people here.</p></div>';
-    return '<div class="wrap">' + topbar('People') +
-      '<label class="datechip">' + svg('cal') + '<span>' + esc(longDate(S.date)) + '</span>' +
-      '<input class="dinput" type="date" value="' + S.date + '" data-in="pickDate" aria-label="Day"></label>' +
-      head +
-      (S.boot.staff && S.boot.staff.length ? '<input class="search" type="search" placeholder="Search names" data-in="filter" aria-label="Search names"><div style="margin-top:8px">' + rows + '</div>' : '<p class="muted">No team members yet. Add them under More → Team.</p>') +
+    return '<div class="wrap">' + topbar('Staff') +
+      '<div class="sec-h"><div><h2>Team</h2><small class="muted">Tap a name to plan today. Pencil to edit.</small></div>' +
+      '<button class="btn sm primary" data-act="personEdit">' + svg('plus') + ' Add person</button></div>' +
+      (S.boot.staff && S.boot.staff.length ? '<input class="search" type="search" placeholder="Search names" data-in="filter" aria-label="Search names"><div class="plist">' + rows + '</div>' : '<p class="muted">No team members yet. Tap Add person.</p>') +
       '</div>';
   }
 
@@ -850,44 +917,46 @@
     const now = [];
     rs.forEach(r => {
       const f = S.full[r.id]; if (!f) return;
-      (f.shifts || []).forEach((sh, i) => sh.staff.forEach(x => {
-        if (x.name === n) now.push({ rid: r.id, i: i, title: f.title, sh: sh, tasks: x.tasks });
-      }));
+      (f.shifts || []).forEach((sh, i) => sh.staff.forEach(x => { if (x.name === n) now.push({ rid: r.id, i: i, sh: sh, tasks: x.tasks }); }));
     });
-    const current = now.length
-      ? now.map(c => '<div class="shift"><div class="time"><b>' + esc(c.sh.line) + '</b><small>' + esc(c.title) + ' · ' + esc(range(c.sh)) + '</small></div>' +
-        '<div class="tk">' + (c.tasks.length ? c.tasks.map(t => '<span class="chip">' + esc(t) + '</span>').join('') : '<span class="tk none">No tasks</span>') + '</div>' +
-        '<div class="acts"><button class="btn sm ghost" data-act="unassign" data-r="' + esc(c.rid) + '" data-i="' + c.i + '" data-n="' + esc(n) + '">Remove from shift</button></div></div>').join('')
-      : '<p class="muted">Not on a shift for this day yet.</p>';
-
-    const shiftOpts = [];
+    const current = now.length ? now.map(c => '<div class="cur"><div class="cur-t"><b>' + esc(c.sh.line) + '</b><small>' + esc(range(c.sh)) + '</small></div>' +
+      '<div class="tk">' + (c.tasks.length ? c.tasks.map(t => '<span class="chip">' + esc(t) + '</span>').join('') : '<span class="tk none">No tasks</span>') + '</div>' +
+      '<button class="btn sm ghost" data-act="unassign" data-r="' + esc(c.rid) + '" data-i="' + c.i + '" data-n="' + esc(n) + '">Remove from slot</button></div>').join('')
+      : '<p class="muted">Not on a time slot today yet.</p>';
+    const slots = [];
     rs.forEach(r => {
       const f = S.full[r.id]; if (!f) return;
-      (f.shifts || []).forEach((sh, i) => shiftOpts.push('<option value="' + esc(r.id) + '|' + i + '">' + esc(f.title) + ' · ' + esc(sh.line) + ' ' + esc(range(sh)) + '</option>'));
+      (f.shifts || []).forEach((sh, i) => slots.push({ v: r.id + '|' + i, label: sh.line, when: range(sh) }));
     });
+    if (!S.pSlot || !slots.some(s => s.v === S.pSlot)) S.pSlot = slots.length ? slots[0].v : '';
+    const chips = slots.map(s => '<button type="button" class="slotchip' + (s.v === S.pSlot ? ' on' : '') + '" data-act="pickSlot" data-v="' + esc(s.v) + '"><b>' + esc(s.label) + '</b><small>' + esc(s.when) + '</small></button>').join('');
     const taskRows = sortAZ(activeTasks().map(x => x.name)).map(t =>
-      '<label class="pick" data-tn="' + esc(t.toLowerCase()) + '"><input class="ptask" type="checkbox" value="' + esc(t) + '" style="width:20px;height:20px;margin-right:10px"><span class="pn">' + esc(t) + '</span></label>').join('');
-    const addBlock = shiftOpts.length
-      ? '<div class="sgroup" style="margin-top:16px"><b>Add to a shift</b></div>' +
-        '<div class="field"><label for="pShift">Shift</label><select id="pShift">' + shiftOpts.join('') + '</select></div>' +
-        '<p class="muted" style="margin:6px 0">Tasks for this person on that shift</p>' +
+      '<label class="tpick" data-tn="' + esc(t.toLowerCase()) + '"><input class="ptask" type="checkbox" value="' + esc(t) + '"><span>' + esc(t) + '</span></label>').join('');
+    const addBlock = slots.length
+      ? '<div class="sgroup"><b>Add to a time slot</b></div><div class="slotgrid">' + chips + '</div>' +
+        '<div class="sgroup"><b>Tasks on that slot</b></div>' +
         '<input id="fltr" class="search" type="search" placeholder="Search tasks" data-in="filter" aria-label="Search tasks">' +
-        '<div style="margin-top:6px">' + (taskRows || '<p class="muted">No tasks yet.</p>') + '</div>' +
-        '<div class="field" style="margin-top:12px"><label for="nTask2">New task (adds to the task list)</label><input id="nTask2" placeholder="e.g. Pallet wrap"></div>' +
+        '<div class="tgrid">' + (taskRows || '<p class="muted">No tasks yet.</p>') + '</div>' +
+        '<div class="field" style="margin-top:12px"><label for="nTask2">Create a new task</label><input id="nTask2" placeholder="e.g. Pallet wrap"></div>' +
         '<div class="field"><label for="nTask2Line">Line (optional)</label><select id="nTask2Line"><option value="">Any line</option>' + (S.boot.lines || []).map(l => '<option>' + esc(l) + '</option>').join('') + '</select></div>' +
-        '<div class="add-row"><button class="btn ghost" data-act="personNewTask">Create task</button><button class="btn primary" data-act="personAdd">Add to shift</button></div>'
-      : '<p class="err" style="margin-top:12px">Create a shift on the roster first.</p>';
-    return '<div class="sgroup"><b>On a shift today</b></div>' + current + addBlock;
+        '<div class="add-row"><button class="btn ghost" data-act="personNewTask">Create task</button><button class="btn primary" data-act="personAdd">Add to slot</button></div>'
+      : '<p class="err">Create a time slot on the roster first.</p>';
+    return '<div class="sgroup"><b>Today</b></div>' + current + addBlock;
+  }
+
+  function pickSlot(v) {
+    S.pSlot = v;
+    document.querySelectorAll('#modalRoot .slotchip').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   }
 
   async function personAdd() {
-    const v = $('#pShift') ? $('#pShift').value : '';
-    if (!v) return toast('Choose a shift first', true);
+    const v = S.pSlot || '';
+    if (!v) return toast('Choose a time slot first', true);
     const parts = v.split('|'), rid = parts[0], idx = +parts[1];
     const f = JSON.parse(JSON.stringify(S.full[rid] || {}));
     const sh = (f.shifts || [])[idx];
-    if (!sh) return toast('That shift is no longer there. Reopen the day.', true);
-    if (sh.staff.some(x => x.name === S.personName)) return toast('Already on this shift', true);
+    if (!sh) return toast('That time slot is no longer there. Reopen the day.', true);
+    if (sh.staff.some(x => x.name === S.personName)) return toast('Already on this slot', true);
     const tasks = Array.prototype.map.call(document.querySelectorAll('#modalRoot .ptask:checked'), el => el.value);
     sh.staff.push({ name: S.personName, tasks: tasks });
     try {
@@ -947,6 +1016,7 @@
   function tplOpen(name) {
     openSheet(name, '<p class="muted">Use this template as a new roster for ' + esc(longDate(S.date)) + ', or delete it.</p>',
       '<button class="btn ghost" data-cb="' + cb(() => confirmBox('Delete template?', '"' + name + '" will be removed. Rosters already made are not changed.', 'Delete', () => tplDelete(name), true)) + '">Delete</button>' +
+      '<button class="btn ghost" data-act="tplEdit" data-n="' + esc(name) + '">Edit</button>' +
       '<button class="btn primary" data-act="startTpl" data-n="' + esc(name) + '">Use for this day</button>');
   }
 
@@ -1013,6 +1083,7 @@
   }
 
   function personEdit(name) {
+    if (!S.teamLoaded) return loadTeam().then(() => personEdit(name), e => handleErr(e));
     const p = (S.team || []).find(x => x.name === name) || { name: '', role: 'staff', status: 'Active' };
     openSheet(name ? 'Edit person' : 'Add person',
       '<div class="field"><label for="eName">Name</label><input id="eName" value="' + esc(p.name) + '" maxlength="80"></div>' +
@@ -1107,7 +1178,7 @@
       else if (was !== 'home' && next === 'home') leaveLayers(1);
       S.tab = next; S.view = 'app'; render();
       if (S.tab === 'home') loadDays();
-      if (S.tab === 'people') loadFull(dayRosters().map(r => r.id));
+      if (S.tab === 'people') { loadFull(dayRosters().map(r => r.id)); loadTeam().then(() => { if (S.tab === 'people') render(); }, () => { }); }
     },
     shRowAdd: () => shRowAdd(),
     toggleTheme: () => toggleTheme(),
@@ -1144,6 +1215,9 @@
     personNewTask: () => personNewTask(),
     unassign: el => unassign(el.dataset.r, +el.dataset.i, el.dataset.n),
     tplOpen: el => tplOpen(el.dataset.n),
+    tplEdit: el => startTplEdit(el.dataset.n),
+    saveTplEdit: () => saveTplEdit(),
+    pickSlot: el => pickSlot(el.dataset.v),
     team: () => openTeam(),
     backMore: () => { S.tab = 'more'; render(); },
     personEdit: el => personEdit(el.dataset.n || ''),
@@ -1188,7 +1262,7 @@
     const el = e.target, k = el.dataset && el.dataset.in;
     autoEnd(el);
     if (!k) return;
-    if (k === 'filter') return filterRows(el.value);
+    if (k === 'filter') return filterRows(el.value, el.closest('#modalRoot') ? '#modalRoot' : '#app');
     if (k === 'pickDate') return selectDate(el.value);
     if (k === 'sDate') { const s = el.closest('.datechip'); if (s && /^\d{4}-\d{2}-\d{2}$/.test(el.value)) s.querySelector('span').textContent = longDate(el.value); return; }
     if (!S.ed) return;
