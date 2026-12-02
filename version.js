@@ -1,8 +1,18 @@
 /* SINGLE SOURCE OF TRUTH FOR THE VERSION.
  * On every release: bump KR_VERSION and add notes at the TOP of KR_NOTES.
  * "What's new" opens once per release. New versions install by themselves. */
-self.KR_VERSION = '3.5.0';
+self.KR_VERSION = '3.6.0';
 self.KR_NOTES = [
+  {
+    v: '3.6.0', date: '2026-12-02', title: 'Staff first, live from the Sheet',
+    items: [
+      'Pick the roster date in a calendar that opens in the middle of the screen, or from the bottom on a phone. It works on iPhone too.',
+      'The roster opens with your staff list. Tap a name to set its production line, shift and tasks.',
+      'Anyone with no line is off duty for the day. Time slots, Add shift and Not on duty are gone from the roster.',
+      'Shifts, lines and staff come only from the Google Sheet. The app refreshes them when it opens, when you come back to it, and with the refresh button on Home.',
+      'Saved rosters and templates open with the same people, lines, shifts and tasks.'
+    ]
+  },
   {
     v: '3.5.0', date: '2026-12-02', title: 'Faster, clearer, simpler',
     items: [

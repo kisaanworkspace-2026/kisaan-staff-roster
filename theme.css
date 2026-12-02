@@ -192,5 +192,54 @@ h1,h2,h3{letter-spacing:-.02em;font-weight:800}
 .slot .add-row .btn.sm.primary{color:var(--g);font-weight:700}
 .slot .add-row .btn.sm.ghost{color:var(--mute)}
 .stat small{display:block;margin-top:3px;font-size:12px;color:var(--mute);line-height:1.3}
-.dpick{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
 body.shell .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+/* v3.6.0: calendar sheet (in-app, replaces the device date picker), staff-first list, assign sheet */
+.datechip{cursor:pointer;font:inherit;font-weight:700;color:var(--ink)}
+.cal-sheet .sb{padding-bottom:6px}
+.cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 12px}
+.cal-month{font-size:17px;font-weight:600;letter-spacing:-.01em}
+.cal-week,.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.cal-week span{font-size:12px;font-weight:600;color:var(--mute);padding:4px 0}
+.cal-day{width:100%;aspect-ratio:1/1;max-height:52px;min-height:40px;border:0;border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-size:15px;font-weight:500;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:center;padding:0;margin:0}
+.cal-day.blank{visibility:hidden}
+.cal-day:hover{background:var(--gs)}
+.cal-day.today{box-shadow:inset 0 0 0 1.5px var(--g)}
+.cal-day.sel{background:var(--g);color:#fff;box-shadow:none;font-weight:600}
+.cal-sel{text-align:center;margin:14px 0 4px;font-size:14px;color:var(--mute)}
+@media (min-width:900px){
+  .sheet.cal-sheet{top:50%;bottom:auto;left:50%;right:auto;width:min(400px,calc(100% - 40px));transform:translate(-50%,-50%);animation:none;border-radius:24px}
+}
+
+.fresh{display:block;font-size:12.5px;font-weight:500;color:var(--mute);margin-top:2px}
+.fresh.ok{color:var(--gtxt)}
+.fresh.warn{color:var(--bad)}
+.hdr-t .fresh{margin-top:1px}
+
+.staff-list{display:flex;flex-direction:column;gap:8px}
+.staff-row{width:100%;display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:var(--sh1);text-align:left;color:var(--ink);font:inherit}
+.staff-row:hover{border-color:var(--line2)}
+.staff-row.on{border-color:color-mix(in srgb,var(--g) 35%,var(--line))}
+.staff-row .sr-body{flex:1;min-width:0;display:flex;flex-direction:column}
+.sr-name{font-size:15px;font-weight:500;overflow-wrap:anywhere}
+.sr-sub{font-size:13px;color:var(--mute);margin-top:2px;overflow-wrap:anywhere}
+.staff-row.on .sr-sub{color:var(--gtxt)}
+.staff-row>svg{color:var(--mute);flex:none}
+
+.asSub{font-size:14px;margin:4px 0 0}
+.as-h{font-size:13px;font-weight:600;color:var(--mute);margin:16px 0 8px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--card);color:var(--ink);font:inherit;font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:6px;max-width:100%;text-align:left}
+.opt small{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.opt.on{background:var(--g);border-color:var(--g);color:#fff}
+.opt.on small{color:rgba(255,255,255,.85)}
+.tasklist{display:flex;flex-direction:column;gap:6px}
+.task-row{width:100%;display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px;font-weight:400;text-align:left}
+.task-row.on{border-color:color-mix(in srgb,var(--g) 40%,var(--line));background:var(--gs)}
+.tk-box{width:24px;height:24px;border-radius:7px;border:1.5px solid var(--line2);display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff}
+.task-row.on .tk-box{background:var(--g);border-color:var(--g)}
+.tk-box svg{width:16px;height:16px}
+.tk-t{min-width:0;overflow-wrap:anywhere}
+.as-add{display:flex;gap:8px;align-items:center;margin-top:10px}
+.as-add .search{flex:1;min-width:0}
+.link.danger{color:var(--bad)}
