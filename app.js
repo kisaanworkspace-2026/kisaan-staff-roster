@@ -58,6 +58,7 @@
 
   /* ---------- state ---------- */
   const S = {
+    layers: [], ignorePop: 0,
     pin: ses.get('pin'), user: ses.get('user'), typedPin: '',
     boot: null, role: '', setup: false,
     tab: 'home', view: 'app',
@@ -109,7 +110,7 @@
     setTimeout(() => t.remove(), 3800);
   }
 
-  function openSheet(title, body, foot, quiet) {
+  function openSheet(title, body, foot) {
     const r = $('#modalRoot');
     r.innerHTML = '<div class="backdrop" data-act="closeSheet"></div>' +
       '<div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
@@ -118,41 +119,64 @@
       '<div class="sb">' + body + '</div>' +
       (foot ? '<div class="sf">' + foot + '</div>' : '') + '</div>';
     document.body.classList.add('noscroll');
-    if (quiet) { S.quietSheet = true; }
-    else if (!S.sheetLayer) { S.sheetLayer = true; pushLayer('sheet'); }
+    if (S.layers[S.layers.length - 1] !== 'sheet') layerPush('sheet');
   }
 
-  /* Android back button: every open sheet and the editor use one history step, so back closes them, not the app. */
-  function pushLayer(kind) { try { history.pushState({ kr: kind }, ''); } catch (_) { } }
-  function leaveLayers(n) { if (n > 0) { S.skipPop = true; try { history.go(-n); } catch (_) { S.skipPop = false; } } }
+  /* ---------- back button and history ----------
+     Each open sheet, the editor and a tab other than Home is one history step, kept in S.layers (bottom to top).
+     Hardware back pops the top step. Closing a screen on the page also pops its step, and moves history back
+     without handling that event a second time. */
+  function layerPush(kind) {
+    try { history.pushState({ kr: S.layers.length + 1 }, ''); S.layers.push(kind); } catch (_) { }
+  }
+  function layersUp(n) {
+    if (n <= 0) return;
+    S.layers.splice(Math.max(0, S.layers.length - n), n);
+    S.ignorePop++;
+    try { history.go(-n); } catch (_) { S.ignorePop--; }
+  }
+  /* Tears down the page for one history step (used by hardware back). */
+  function tearDown(kind) {
+    if (kind === 'sheet') return closeSheetDom();
+    if (kind === 'edit') { S.ed = null; S.view = 'app'; S.tab = 'home'; closeSheetDom(); render(); loadDays(); return; }
+    if (kind === 'tab') { S.tab = 'home'; S.view = 'app'; render(); loadDays(); }
+  }
 
   function closeSheetDom() {
     const r = $('#modalRoot'); if (r) r.innerHTML = '';
-    S.quietSheet = false;
     document.body.classList.remove('noscroll');
     if (S.onClose) { const f = S.onClose; S.onClose = null; f(); }
     if (S.view === 'edit' && S.ed) renderEditor();
   }
   function closeSheet() {
-    if (S.sheetLayer) { S.sheetLayer = false; leaveLayers(1); }
+    if (S.layers[S.layers.length - 1] === 'sheet') layersUp(1);
     closeSheetDom();
   }
-  /* A sheet that hands over to the editor: its history step becomes the editor's step. */
+  /* A sheet that hands over to the editor takes over the sheet's history step. */
   function enterEdit() {
-    const fromSheet = S.sheetLayer;
-    S.sheetLayer = false; S.view = 'edit';
-    if (fromSheet) { try { history.replaceState({ kr: 'edit' }, ''); } catch (_) { } }
-    else if (!S.editLayer) pushLayer('edit');
-    S.editLayer = true;
+    const top = S.layers[S.layers.length - 1];
+    S.view = 'edit';
+    if (top === 'sheet') { S.layers[S.layers.length - 1] = 'edit'; try { history.replaceState({ kr: S.layers.length }, ''); } catch (_) { } }
+    else if (top !== 'edit') layerPush('edit');
   }
-  /* Leave the editor (and any sheet on top) and go to the home page. */
+  /* Leave the editor (and any sheet on top of it) for Home. */
   function leaveEditor() {
-    const n = (S.sheetLayer ? 1 : 0) + (S.editLayer ? 1 : 0);
-    S.sheetLayer = false; S.editLayer = false;
+    const i = S.layers.lastIndexOf('edit');
     S.ed = null; S.view = 'app'; S.tab = 'home';
     closeSheetDom();
-    leaveLayers(n);
+    if (i >= 0) {
+      let j = i;
+      if (S.layers[j - 1] === 'tab') j--;
+      layersUp(S.layers.length - j);
+    }
     render(); loadDays();
+  }
+  /* Save & PDF: the editor's history step becomes the "Roster saved" sheet, so nothing has to move back. */
+  function editorToSheet() {
+    const i = S.layers.lastIndexOf('edit');
+    S.ed = null; S.view = 'app'; S.tab = 'home';
+    if (i >= 0 && i === S.layers.length - 1) { S.layers[i] = 'sheet'; try { history.replaceState({ kr: i + 1 }, ''); } catch (_) { } }
+    closeSheetDom(); render(); loadDays();
   }
   function confirmBox(title, msg, okLabel, onOk, danger) {
     openSheet(title, '<p class="muted">' + esc(msg) + '</p>',
@@ -245,11 +269,6 @@
     ).join('') + '</nav>';
   }
 
-  function updateBar() {
-    if (!S.waiting) return '';
-    return '<div class="update-bar" role="status"><span>A new version is ready.</span><button class="btn sm primary" data-act="applyUpdate">Update now</button></div>';
-  }
-
   /* ---------- render dispatch ---------- */
   function render() {
     document.body.classList.remove('shell');
@@ -261,7 +280,7 @@
     if (S.view === 'edit') return renderEditor();
     const body = S.tab === 'people' ? viewPeople() : S.tab === 'templates' ? viewTemplates() : S.tab === 'more' ? viewMore() : S.tab === 'team' ? viewTeam() : viewHome();
     document.body.classList.add('shell');
-    $('#app').innerHTML = body + updateBar() + tabbar();
+    $('#app').innerHTML = body + tabbar();
   }
   /* ---------- home: week strip, day rosters ---------- */
   /* Live clock, theme and small helpers. */
@@ -312,12 +331,15 @@
   }
   function viewHome() {
     const today = TODAY(), t = S.days[today] || [];
-    const weekCount = Object.keys(S.days).filter(d => d >= today && d <= addDays(today, 6)).reduce((a, d) => a + (S.days[d] || []).length, 0);
+    const upcoming = Object.keys(S.days).filter(d => d > today && d <= addDays(today, 7)).reduce((a, d) => a + (S.days[d] || []).length, 0);
     const peopleToday = t.reduce((a, r) => a + (r.staff || 0), 0);
     const slotsToday = t.reduce((a, r) => a + (r.shifts || 0), 0);
     const dates = Object.keys(S.days).filter(d => (S.days[d] || []).length).sort();
     const first = String(S.user || '').split(/\s+/)[0] || '';
-    const stat = (n, label) => '<div class="stat"><b>' + n + '</b><span>' + label + '</span></div>';
+    const stat = (n, label, hint) => '<div class="stat"><b>' + n + '</b><span>' + label + '</span><small>' + esc(hint) + '</small></div>';
+    const todayHint = t.length
+      ? slotsToday + (slotsToday === 1 ? ' time slot' : ' time slots') + ' · ' + peopleToday + (peopleToday === 1 ? ' person' : ' people')
+      : 'Nothing planned yet';
     const lists = dates.map(d => '<div class="dayhead"><span>' + esc(dayLabel(d)) + '</span><small>' + S.days[d].length + (S.days[d].length === 1 ? ' roster' : ' rosters') + '</small></div>' +
       '<div class="rlist">' + S.days[d].map(r => rosterRow(r, d)).join('') + '</div>').join('');
     return '<div class="wrap"><header class="hdr"><img class="brand" src="assets/kisaan-logo.jpg" alt="Kisaan">' +
@@ -325,11 +347,17 @@
       '<div class="clk" id="clk">' + nowTime() + '</div></header>' +
       '<section class="hero"><div><small>' + greeting() + (first ? ', ' + esc(first) : '') + '</small><h1>Plan your shifts</h1></div>' +
       '<button class="btn hero-btn" data-act="newRoster">' + svg('plus') + ' New roster</button></section>' +
-      '<div class="stats">' + stat(t.length, 'Rosters today') + stat(slotsToday, 'Time slots today') + stat(peopleToday, 'People today') + stat(weekCount, 'Next 7 days') + '</div>' +
+      '<div class="stats">' + stat(t.length, 'Rosters today', todayHint) +
+      stat(upcoming, 'Coming up', upcoming ? 'rosters in the next 7 days' : 'None in the next 7 days') + '</div>' +
       (lists || '<div class="empty"><h3>No rosters planned yet</h3><p class="muted">Tap New roster to plan a day.</p></div>') + '</div>';
   }
 
   /* Covers yesterday to 30 days ahead, plus the day on screen, so a roster saved on any of them shows on Home. */
+  /* Keeps only the cached roster lists for the current range, so the store does not grow every day. */
+  function pruneDays(keep) {
+    try { Object.keys(localStorage).filter(k => k.indexOf('kr.days.') === 0 && k !== 'kr.' + keep).forEach(k => localStorage.removeItem(k)); } catch (_) { }
+  }
+
   async function loadDays() {
     const today = TODAY();
     const from = [addDays(today, -1), S.date].sort()[0];
@@ -340,7 +368,7 @@
     try {
       const j = await api('days', { from: from, to: to });
       S.days = j.days || {};
-      store.set(key, S.days);
+      store.set(key, S.days); pruneDays(key);
       if (S.view === 'app' && S.tab === 'home') render();
     } catch (e) { handleErr(e, !!cached); }
   }
@@ -361,39 +389,48 @@
 
   function newRoster() { startSheet(); }
 
-  /* The date chosen in the calendar of the New roster sheet (defaults to the day on screen). */
-  function pickedDate() {
-    const el = $('#modalRoot [data-in="sDate"]');
-    return el && /^\d{4}-\d{2}-\d{2}$/.test(el.value) ? el.value : S.date;
-  }
+  function newRoster() { startSheet(); }
 
+  /* New roster: pick blank or a template; the calendar then opens for the date. */
   function startSheet() {
     const tpls = (S.boot && S.boot.templates) || [];
     const tplRows = tpls.map(t => '<button class="pick" data-act="startTpl" data-n="' + esc(t.name) + '"><span class="pn">' + esc(t.name) + '<small>' + t.shifts + ' shifts</small></span></button>').join('');
     openSheet('New roster',
-      '<label class="datechip">' + svg('cal') + '<span>' + esc(longDate(S.date)) + '</span>' +
-      '<input class="dinput" type="date" value="' + S.date + '" data-in="sDate" aria-label="Choose the roster date"></label>' +
-      '<p class="muted" style="margin:0 0 10px">Choose the date, then start blank or from a template.</p>' +
+      '<p class="muted" style="margin:0 0 10px">Pick a starting point. You will then choose the roster date.</p>' +
       '<button class="pick" data-act="startBlank"><span class="pn">Blank roster<small>Start with no shifts</small></span></button>' +
       (tplRows ? '<p class="muted" style="margin:14px 0 6px">Or start from a template</p>' + tplRows : '<p class="muted">Save a roster as a template to reuse it on other days.</p>'));
   }
 
-  function startBlank() {
-    const date = pickedDate();
-    closeSheetDom();
-    S.date = date;
-    S.ed = blankDraft(date); enterEdit(); render();
+  /* Opens the calendar; the date picked in it is passed to go(). Cancelling keeps the sheet open. */
+  let dateInput = null, dateGo = null;
+  function askDate(go) {
+    if (!dateInput) {
+      dateInput = document.createElement('input');
+      dateInput.type = 'date'; dateInput.className = 'dpick'; dateInput.tabIndex = -1; dateInput.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(dateInput);
+      dateInput.addEventListener('change', () => {
+        const v = dateInput.value, f = dateGo; dateGo = null;
+        if (f && /^\d{4}-\d{2}-\d{2}$/.test(v)) f(v);
+      });
+    }
+    dateGo = go; dateInput.value = '';
+    try { if (dateInput.showPicker) dateInput.showPicker(); else dateInput.click(); }
+    catch (_) { dateInput.click(); }
   }
 
-  async function startTpl(name) {
-    const date = pickedDate();
-    closeSheetDom();
+  function startBlank() {
+    askDate(date => { closeSheetDom(); S.date = date; S.ed = blankDraft(date); enterEdit(); render(); });
+  }
+
+  function startTpl(name) { askDate(date => startTplAt(name, date)); }
+
+  async function startTplAt(name, date) {
+    closeSheetDom(); S.date = date;
     try {
       const j = await api('templateGet', { name: name });
       const d = blankDraft(date);
       d.title = name;
       d.shifts = j.shifts || [];
-      S.date = date;
       S.ed = d; enterEdit(); render();
     } catch (e) { handleErr(e); }
   }
@@ -815,9 +852,8 @@
       const saved = await saveDraft(true, d);
       if (!saved) return;
       const file = await fileP;
-      leaveEditor();                      // back to Home; the roster is saved
-      if (file) donePdf(file);
-      else toast('Roster saved, but the PDF could not be made. Use Save & PDF again.', true);
+      if (file) { editorToSheet(); donePdf(file); }
+      else { leaveEditor(); toast('Roster saved, but the PDF could not be made. Use Save & PDF again.', true); }
     } finally { S.pdfBusy = false; progress(-1); }
   }
 
@@ -829,7 +865,7 @@
       '<div class="pdf-actions">' +
       (canShare ? '<button class="btn primary block" data-cb="' + cb(() => shareFile(file)) + '">' + svg('share') + ' Share on WhatsApp</button>' : '') +
       '<a class="btn line block" href="' + url + '" download="' + esc(file.name) + '">Download PDF</a></div>';
-    openSheet('Roster saved', body, '<button class="btn primary block" data-act="closeSheet">Home</button>', true);
+    openSheet('Roster saved', body, '<button class="btn primary block" data-act="closeSheet">Home</button>');
   }
 
   async function shareFile(file) {
@@ -1059,10 +1095,7 @@
       row('team', 'people', 'Team & tasks', 'Names, roles and the task list') +
       '</div><div class="set-h">Appearance</div><div class="set-g">' +
       row('toggleTheme', 'moon', 'Dark mode', dark ? 'On' : 'Off', sw) +
-      '</div><div class="set-h">App</div><div class="set-g">' +
-      row('whatsNewNow', 'info', "What's new", 'Version ' + window.KR_VERSION) +
-      row('checkUpdate', 'refresh', 'Check for updates', 'Updates install on their own') +
-      '</div><div class="set-h">Account</div><div class="set-g">' +
+            '</div><div class="set-h">Account</div><div class="set-g">' +
       row('signOut', 'logout', 'Sign out', 'Signed in as ' + S.user) +
       '</div><p class="ver">Daily Staff Roster Plan · v' + esc(window.KR_VERSION) + '</p></div>';
   }
@@ -1141,11 +1174,10 @@
     } catch (e) { handleErr(e); }
   }
 
-  /* ---------- what's new (once per release) and updates ---------- */
-  function whatsNew(force) {
+  /* ---------- what's new: opens by itself once per release ---------- */
+  function whatsNew() {
     const note = (window.KR_NOTES || [])[0];
-    if (!note) return;
-    if (!force && store.get('seen') === window.KR_VERSION) return;
+    if (!note || store.get('seen') === window.KR_VERSION) return;
     S.onClose = () => store.set('seen', window.KR_VERSION);
     openSheet("What's new · v" + note.v,
       '<p><b>' + esc(note.title) + '</b></p><ul class="notes">' + note.items.map(i => '<li>' + esc(i) + '</li>').join('') + '</ul>',
@@ -1157,7 +1189,6 @@
     if (!('serviceWorker' in navigator)) return;
     const activate = w => { if (w) w.postMessage({ type: 'SKIP_WAITING' }); };
     navigator.serviceWorker.register('sw.js').then(reg => {
-      S.reg = reg;
       if (reg.waiting && navigator.serviceWorker.controller) activate(reg.waiting);
       reg.addEventListener('updatefound', () => {
         const w = reg.installing; if (!w) return;
@@ -1172,24 +1203,13 @@
     });
   }
 
-  function applyUpdate() {
-    if (!S.waiting) return;
-    S.updating = true;
-    S.waiting.postMessage({ type: 'SKIP_WAITING' });
-  }
-
-  function checkUpdate() {
-    if (!S.reg) return toast('Updates are not available on this device.', true);
-    S.reg.update().then(() => toast(S.waiting ? 'An update is ready. Tap Update now.' : 'You have the latest version.')).catch(() => toast('Could not check now.', true));
-  }
-
   /* ---------- actions (one map, used by the delegated click handler) ---------- */
   const ACT = {
     closeSheet: () => closeSheet(),
     tab: el => {
-      const was = S.tab, next = el.dataset.t;
-      if (was === 'home' && next !== 'home') pushLayer('tab');
-      else if (was !== 'home' && next === 'home') leaveLayers(1);
+      const was = S.tab, next = el.dataset.t, top = S.layers[S.layers.length - 1];
+      if (next === 'home' && was !== 'home' && top === 'tab') layersUp(1);
+      else if (was === 'home' && next !== 'home' && top !== 'tab') layerPush('tab');
       S.tab = next; S.view = 'app'; render();
       if (S.tab === 'home') loadDays();
       if (S.tab === 'people') { loadFull(dayRosters().map(r => r.id)); loadTeam().then(() => { if (S.tab === 'people') render(); }, () => { }); }
@@ -1237,9 +1257,6 @@
     backMore: () => { S.tab = 'more'; render(); },
     personEdit: el => personEdit(el.dataset.n || ''),
     taskEdit: el => taskEdit(el.dataset.n || ''),
-    whatsNewNow: () => whatsNew(true),
-    checkUpdate: () => checkUpdate(),
-    applyUpdate: () => applyUpdate(),
     signOut: () => logout('Signed out')
   };
 
@@ -1260,17 +1277,20 @@
     if (fn) { e.preventDefault(); busyWhile(el, fn(el, e)); }
   });
 
-  /* Hardware back: close the sheet first, then leave the editor (asking first if unsaved), then go to Home. */
-  window.addEventListener('popstate', () => {
-    if (S.skipPop) { S.skipPop = false; return; }
-    if (S.quietSheet) { closeSheetDom(); return; }
-    if (S.sheetLayer) { S.sheetLayer = false; closeSheetDom(); return; }
-    if (S.editLayer) {
-      if (S.ed && S.ed.dirty) { pushLayer('edit'); return toast('Save first, or use the back arrow to leave without saving', true); }
-      S.editLayer = false; S.ed = null; S.view = 'app'; S.tab = 'home';
-      render(); loadDays(); return;
+  /* Hardware back: pops the top history step (sheet, editor or tab). */
+  window.addEventListener('popstate', e => {
+    if (S.ignorePop > 0) { S.ignorePop--; return; }
+    const target = (e.state && e.state.kr) || 0;
+    while (S.layers.length > target) {
+      const top = S.layers[S.layers.length - 1];
+      if (top === 'edit' && S.ed && S.ed.dirty) {
+        try { history.pushState({ kr: S.layers.length }, ''); } catch (_) { }
+        toast('Save first, or use the back arrow to leave without saving', true);
+        return;
+      }
+      S.layers.pop();
+      tearDown(top);
     }
-    if (S.view === 'app' && S.tab !== 'home') { S.tab = 'home'; render(); loadDays(); }
   });
 
   document.addEventListener('input', e => {
@@ -1298,16 +1318,16 @@
   async function refresh() {
     try {
       const j = await api('bootstrap');
-      applyBoot(j); S.view = 'app'; render(); loadDays(); whatsNew();
+      applyBoot(j); S.view = 'app'; render(); whatsNew();
     } catch (e) {
       if (e.code === 'AUTH' || e.code === 'USER' || e.code === 'SETUP') return logout(e.message);
-      if (S.boot) { if (e.code === 'NET') toast(e.message, true); render(); loadDays(); whatsNew(); }
+      if (S.boot) { if (e.code === 'NET') toast(e.message, true); render(); whatsNew(); }
       else { S.view = 'login'; S.loginMsg = e.message; render(); }
     }
   }
 
   function start() {
-    try { history.replaceState({ kr: 'base' }, ''); } catch (_) { }
+    try { history.replaceState({ kr: 0 }, ''); } catch (_) { }
     applyTheme(store.get('theme'));
     registerSW();
     setInterval(() => { const c = $('#clk'); if (c) c.textContent = nowTime(); }, 15000);
@@ -1316,6 +1336,7 @@
       S.view = 'app';
       if (cached) applyBoot(cached);
       render();
+      loadDays();   // last roster lists show at once; fresh ones follow
       refresh();
     } else {
       S.view = 'login'; render();

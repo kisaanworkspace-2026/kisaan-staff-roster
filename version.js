@@ -1,8 +1,20 @@
 /* SINGLE SOURCE OF TRUTH FOR THE VERSION.
  * On every release: bump KR_VERSION and add notes at the TOP of KR_NOTES.
- * "What's new" opens once per release. An "Update" bar appears when a newer version is deployed. */
-self.KR_VERSION = '3.4.1';
+ * "What's new" opens once per release. New versions install by themselves. */
+self.KR_VERSION = '3.5.0';
 self.KR_NOTES = [
+  {
+    v: '3.5.0', date: '2026-12-02', title: 'Faster, clearer, simpler',
+    items: [
+      'Home shows your rosters straight away, then refreshes them.',
+      'Home counts are clearer: rosters today with their slots and people, and rosters coming up.',
+      'New roster: choose blank or a template, then pick the roster date in the calendar.',
+      'Back button closes sheets, the editor and tabs one step at a time.',
+      'Add person matches Edit time.',
+      'PDF: no shaded table header or empty shift-task strip.',
+      'Settings: What\'s new opens by itself with each release.'
+    ]
+  },
   {
     v: '3.4.1', date: '2026-12-01', title: 'Clearer editor and PDF',
     items: [

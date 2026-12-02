@@ -1,6 +1,6 @@
 /* Service worker: offline shell + installability.
  * It never reloads the page by itself. Strategy: network first (so a new deploy shows up),
- * cache as fallback. The page only reloads when the user taps "Update". */
+ * cache as fallback. New versions take over by themselves. */
 importScripts('version.js');
 const CACHE = 'kr-' + self.KR_VERSION;
 const SHELL = ['./', 'index.html', 'app.css', 'theme.css', 'app.js', 'pdf.js', 'config.js', 'version.js', 'manifest.webmanifest',

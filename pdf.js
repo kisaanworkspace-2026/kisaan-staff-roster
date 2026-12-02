@@ -42,10 +42,10 @@
 
     function font(f, color) { ctx.font = f; ctx.fillStyle = color || INK; }
     function tableHead() {
-      ctx.fillStyle = HEAD; ctx.fillRect(M, y, W - 2 * M, 56);
       font('bold 30px Arial', GREEN);
-      ctx.fillText('Operator', X1 + 22, y + 16);
-      ctx.fillText('Tasks', X3 + 18, y + 16);
+      ctx.fillText('Operator', X1 + 22, y + 14);
+      ctx.fillText('Tasks', X3 + 18, y + 14);
+      ctx.fillStyle = RULE; ctx.fillRect(M, y + 48, W - 2 * M, 2);
       y += 56;
     }
     function newPage(contd) {
@@ -69,10 +69,15 @@
         const lw = logo.naturalWidth * sc, lh = logo.naturalHeight * sc;
         ctx.drawImage(logo, M + (130 - lw) / 2, M + (130 - lh) / 2, lw, lh); x = M + 130 + 30;
       }
-      font('bold 60px Arial', GREEN); ctx.fillText(s.COMPANY_NAME || 'Daily Staff Roster Plan', x, M + 4);
+      /* The company name shrinks, if needed, so it never runs into the date on the right. */
+      const companyTxt = s.COMPANY_NAME || 'Daily Staff Roster Plan', dateTxt = fmtDate(d.date);
+      font('bold 36px Arial', GREEN); const dateW = ctx.measureText(dateTxt).width;
+      const avail = W - M - x - dateW - 40;
+      for (let size = 60; size >= 40; size -= 4) { font('bold ' + size + 'px Arial', GREEN); if (ctx.measureText(companyTxt).width <= avail || size === 40) break; }
+      ctx.fillText(companyTxt, x, M + 4);
       font('32px Arial', MUTE); ctx.fillText(s.SUB_TITLE || '', x, M + 74);
       font('bold 40px Arial', INK); ctx.fillText(d.title || 'Roster', x, M + 118);
-      ctx.textAlign = 'right'; font('bold 36px Arial', GREEN); ctx.fillText(fmtDate(d.date), W - M, M + 8); ctx.textAlign = 'left';
+      ctx.textAlign = 'right'; font('bold 36px Arial', GREEN); ctx.fillText(dateTxt, W - M, M + 8); ctx.textAlign = 'left';
       font('30px Arial', MUTE); ctx.fillText('Planned by ' + (d.plannedBy || '—'), M, M + 200);
       ctx.fillStyle = RULE; ctx.fillRect(M, M + 246, W - 2 * M, 3);
       y = M + 270;
@@ -94,7 +99,7 @@
       ctx.fillText(shifts.length + (shifts.length > 1 ? ' time slots' : ' time slot') + ' · ' + people + (people === 1 ? ' person' : ' people'), W - M - 22, y + 18);
       ctx.textAlign = 'left';
       y += 64;
-      const lt = shifts[0].tasks || [];
+      const lt = (shifts[0].tasks || []).map(t => String(t || '').trim()).filter(Boolean);
       if (lt.length) {
         font('italic 28px Arial', MUTE); const tl = wrap(ctx, 'Shift tasks: ' + lt.join(' • '), W - 2 * M - 44);
         const h = tl.length * 36 + 20; need(h);
