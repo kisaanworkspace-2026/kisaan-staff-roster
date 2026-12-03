@@ -1,8 +1,18 @@
 /* SINGLE SOURCE OF TRUTH FOR THE VERSION.
  * On every release: bump KR_VERSION and add notes at the TOP of KR_NOTES.
  * "What's new" opens once per release. New versions install by themselves. */
-self.KR_VERSION = '3.6.0';
+self.KR_VERSION = '3.6.1';
 self.KR_NOTES = [
+  {
+    v: '3.6.1', date: '2026-12-03', title: 'Assign faster, mark off duty',
+    items: [
+      'Shift is a dropdown of the shifts from the Sheet. Times cannot be edited here.',
+      'Tasks are a dropdown: General tasks first, then the line duty tasks.',
+      'New tasks typed here are saved to the Sheet as General tasks.',
+      'Off duty: each person can be marked off duty from the assign sheet.',
+      'Sheets scroll inside the screen, and the Home header is simpler.'
+    ]
+  },
   {
     v: '3.6.0', date: '2026-12-02', title: 'Staff first, live from the Sheet',
     items: [
