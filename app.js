@@ -651,23 +651,32 @@
 
   function lineTasksBlock() {
     const names = lineTaskNames(AS.line);
-    const rows = names.map(n => editing('line', n) ? editRow() :
-      '<div class="tk-line"><span class="tk-t">' + esc(n) + '</span><button type="button" class="mini" data-act="ltEdit" data-n="' + esc(n) + '">Edit</button></div>').join('');
+    const chips = names.map(n => '<button type="button" class="lt-chip' + (editing('line', n) ? ' on' : '') + '" data-act="ltEdit" data-n="' + esc(n) + '">' + esc(n) + '</button>').join('');
+    const editRowHtml = AS.edit && AS.edit.kind === 'line' ? editRow() : '';
     return '<div class="as-h">Line tasks · ' + esc(AS.line) + '</div>' +
-      '<p class="muted asSub">Everyone on this line does these. They are added to each person automatically.</p>' +
-      '<div class="lt-box">' + (rows || '<p class="muted asSub">No line tasks yet.</p>') +
-      (AS.edit && AS.edit.kind === 'line' && !AS.edit.old ? editRow() : '') +
-      '<div class="as-add"><input id="ltNew" class="search" type="text" placeholder="Add a line task" maxlength="120" aria-label="New line task"><button type="button" class="btn sm ghost" data-act="ltAdd">Add</button></div></div>';
+      '<div class="lt-box">' +
+      (chips ? '<div class="lt-chips">' + chips + '</div>' : '<p class="muted asSub" style="margin:0">No line tasks yet.</p>') +
+      editRowHtml +
+      (AS.edit && AS.edit.kind === 'line' && !AS.edit.old ? '' :
+        '<div class="as-add"><input id="ltNew" class="search" type="text" placeholder="Add a line task" maxlength="120" aria-label="New line task"><button type="button" class="btn sm ghost" data-act="ltAdd">Add</button></div>') +
+      '</div><p class="muted asSub">Everyone on this line does these. Tap a task to edit it.</p>';
+  }
+
+  function shiftLabel(start, end) {
+    const sh = shiftList().find(x => x.start === start && (x.end || '') === (end || ''));
+    const t = start + '–' + end;
+    if (!sh) return t;
+    return String(sh.name).indexOf(start) >= 0 ? t : sh.name + ' · ' + t;
   }
 
   function shiftBlock() {
     const shifts = shiftList();
     const curIdx = shifts.findIndex(s => s.start === AS.start && (s.end || '') === AS.end);
-    const label = !AS.start ? 'Choose a shift' : AS.custom ? 'Custom time · ' + AS.start + '–' + AS.end : shiftNameOf(AS.start, AS.end);
+    const label = !AS.start ? 'Choose a shift' : AS.custom ? 'Custom time · ' + AS.start + '–' + AS.end : shiftLabel(AS.start, AS.end);
     let h = '<div class="as-h">Shift</div>' +
       '<button type="button" class="dd" data-act="shiftToggle" aria-expanded="' + AS.shiftOpen + '"><span>' + esc(label) + '</span>' + svg('chev') + '</button>';
     if (AS.shiftOpen) {
-      h += '<div class="dd-list">' + (shifts.length
+      h += '<div class="dd-list shift-list" role="listbox">' + (shifts.length
         ? shifts.map((s, i) => '<button type="button" class="dd-item' + (i === curIdx && !AS.custom ? ' on' : '') + '" data-act="asShift" data-i="' + i + '"><span class="di-n">' + esc(s.name) + '</span><small>' + esc(s.start) + '–' + esc(s.end) + '</small></button>').join('')
         : '<p class="muted asSub">No shifts in the Google Sheet yet.</p>') + '</div>';
     }
@@ -1210,16 +1219,18 @@
   }
 
   /* ---------- new version: a popup with What's new and a Refresh button ---------- */
+  /* Checks version.js on start, every minute and when the phone wakes the app. */
   async function checkNewVersion() {
     try {
-      const txt = await (await fetch('version.js', { cache: 'no-store' })).text();
+      const txt = await (await fetch('version.js?t=' + Date.now(), { cache: 'no-store' })).text();
       const box = {}; new Function('self', txt)(box);
       const v = box.KR_VERSION, note = (box.KR_NOTES || [])[0] || {};
       if (!v || v === window.KR_VERSION) return;
-      if (S.updateInfo && S.updateInfo.v === v) return;
-      S.updateInfo = { v: v, items: note.items || [] };
-      if (!S.updateShown && !$('#modalRoot .sheet')) { S.updateShown = true; showUpdate(); }
-      else if (S.view === 'app' && !S.ed) render();
+      S.updateInfo = { v: v, items: note.items || [], title: note.title || '' };
+      if (S.updateShownFor === v) return;
+      if ($('#modalRoot .sheet')) return;
+      S.updateShownFor = v; S.updatePending = false;
+      showUpdate();
     } catch (_) { }
   }
 
@@ -1236,7 +1247,7 @@
   function updateNow() {
     if (S.ed && S.ed.dirty) return toast('Save your roster first, then refresh', true);
     if (S.updateInfo) store.set('seen', S.updateInfo.v);
-    S.updateInfo = null; S.updateShown = true;
+    S.updateInfo = null;
     closeSheet();
     const w = S.reg && S.reg.waiting;
     if (w) w.postMessage({ type: 'SKIP_WAITING' });
@@ -1244,17 +1255,17 @@
   }
 
   function registerSW() {
+    checkNewVersion();
+    setInterval(() => { if (document.visibilityState === 'visible') checkNewVersion(); }, 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkNewVersion(); });
     if (!('serviceWorker' in navigator)) return;
     navigator.serviceWorker.register('sw.js').then(reg => {
       S.reg = reg;
-      if (reg.waiting && navigator.serviceWorker.controller) checkNewVersion();
       reg.addEventListener('updatefound', () => {
         const w = reg.installing; if (!w) return;
-        w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) checkNewVersion(); });
+        w.addEventListener('statechange', () => { if (w.state === 'installed') checkNewVersion(); });
       });
-      const poll = () => { if (document.visibilityState === 'visible') reg.update().catch(() => { }); };
-      document.addEventListener('visibilitychange', poll);
-      setInterval(poll, 15 * 60 * 1000);
+      setInterval(() => { if (document.visibilityState === 'visible') reg.update().catch(() => { }); }, 5 * 60 * 1000);
     }).catch(() => { });
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
@@ -1370,7 +1381,9 @@
   });
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target && e.target.id === 'asNew') { e.preventDefault(); asAddTask(); }
+    if (e.key !== 'Enter' || !e.target) return;
+    if (e.target.id === 'ltNew') { e.preventDefault(); addTask('line'); }
+    if (e.target.id === 'gtNew') { e.preventDefault(); addTask('gen'); }
   });
 
   document.addEventListener('submit', e => {

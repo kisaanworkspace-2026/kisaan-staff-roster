@@ -1,8 +1,16 @@
 /* SINGLE SOURCE OF TRUTH FOR THE VERSION.
  * On every release: bump KR_VERSION and add notes at the TOP of KR_NOTES.
  * "What's new" opens once per release. New versions are offered in a popup; the user taps Refresh now. */
-self.KR_VERSION = '3.6.2';
+self.KR_VERSION = '3.6.3';
 self.KR_NOTES = [
+  {
+    v: '3.6.3', date: '2026-12-03', title: 'Update popup, shift times, compact line tasks',
+    items: [
+      'The new version popup appears by itself within a minute of a new release, and Refresh now updates the app.',
+      'The shift list scrolls inside the assignment popup, and the chosen shift shows its times.',
+      'Line tasks are shown as compact chips. Tap one to edit it.'
+    ]
+  },
   {
     v: '3.6.2', date: '2026-12-03', title: 'Updates, line tasks, shift times',
     items: [
