@@ -1,8 +1,18 @@
 /* SINGLE SOURCE OF TRUTH FOR THE VERSION.
  * On every release: bump KR_VERSION and add notes at the TOP of KR_NOTES.
- * "What's new" opens once per release. New versions install by themselves. */
-self.KR_VERSION = '3.6.1';
+ * "What's new" opens once per release. New versions are offered in a popup; the user taps Refresh now. */
+self.KR_VERSION = '3.6.2';
 self.KR_NOTES = [
+  {
+    v: '3.6.2', date: '2026-12-03', title: 'Updates, line tasks, shift times',
+    items: [
+      'A new version shows a "New version available" popup with What\'s new. Tap Refresh now to update.',
+      'The shift list scrolls inside the popup when it is long.',
+      'Line tasks are shown above Shift for the chosen line. Add or edit them in the same place.',
+      'General tasks are chosen from a dropdown, one or many. Add or edit them there too.',
+      'You can change the start and end time for one person without changing the Sheet.'
+    ]
+  },
   {
     v: '3.6.1', date: '2026-12-03', title: 'Assign faster, mark off duty',
     items: [

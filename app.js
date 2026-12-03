@@ -347,6 +347,7 @@
       '<div class="hdr-t"><b>Daily Staff Roster Plan</b><small>' + esc(longDate(today)) + '</small></div>' +
       '<button class="icon-btn" data-act="refreshAll" aria-label="Refresh from the Sheet">' + svg('refresh') + '</button></header>' +
       '<div class="fresh-line">' + freshTag() + '</div>' +
+      (S.updateInfo ? '<button type="button" class="update-pill" data-act="updateNow">New version ready · Refresh</button>' : '') +
       '<section class="hero"><div><small>' + greeting() + (first ? ', ' + esc(first) : '') + '</small><h1>Plan your shifts</h1></div>' +
       '<button class="btn hero-btn" data-act="newRoster">' + svg('plus') + ' New roster</button></section>' +
       '<div class="stats">' + stat(t.length, 'Rosters today', todayHint) +
@@ -599,80 +600,139 @@
     calendar(S.ed.date, 'Roster date', v => { closeSheet(); S.ed.date = v; S.ed.dirty = true; renderEditor(); }, null);
   }
 
-  /* ---------- assign sheet: one person's duty, line, shift and tasks ---------- */
+  /* ---------- assign sheet: duty, line tasks, shift, general tasks ---------- */
   let AS = null;
   function generalTasks() { return activeTasks().filter(t => !t.line).map(t => t.name); }
+  function lineTaskNames(line) { return line ? activeTasks().filter(t => t.line === line).map(t => t.name) : []; }
 
   function asOpen(name) {
     if (!S.ed) return;
     const a = S.ed.asg[name] || null, off = isOff(S.ed, name);
+    const lt = a ? lineTaskNames(a.line) : [];
     AS = { name: name, mode: off ? 'off' : 'on', saved: !!a || off, line: a ? a.line : '', start: a ? a.start : '', end: a ? (a.end || '') : '',
-      tasks: a ? uniq((a.tasks || []).slice()) : [], open: false, err: '' };
+      custom: !!a && !shiftList().some(s => s.start === a.start && (s.end || '') === (a.end || '')),
+      tasks: a ? uniq((a.tasks || []).filter(t => lt.indexOf(t) < 0)) : [],
+      shiftOpen: false, timeOpen: false, taskOpen: false, edit: null, err: '' };
     openSheet(name, '', '<button class="btn ghost" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="asSave">Save</button>');
     asDraw();
   }
 
   function asDraw() {
     const sb = $('#modalRoot .sheet .sb'); if (!sb || !AS) return;
+    const keep = {}; sb.querySelectorAll('input').forEach(i => { if (i.id) keep[i.id] = i.value; });
     const seg = '<div class="seg" role="group" aria-label="Duty status">' +
       '<button type="button" class="' + (AS.mode === 'on' ? 'on' : '') + '" data-act="asMode" data-v="on" aria-pressed="' + (AS.mode === 'on') + '">On duty</button>' +
       '<button type="button" class="' + (AS.mode === 'off' ? 'on' : '') + '" data-act="asMode" data-v="off" aria-pressed="' + (AS.mode === 'off') + '">Off duty</button></div>';
     const err = AS.err ? '<p class="err">' + esc(AS.err) + '</p>' : '';
+    let html;
     if (AS.mode === 'off') {
-      sb.innerHTML = err + seg + '<p class="muted asSub">' + esc(AS.name) + ' is off duty for this roster. Nothing else is needed.</p>';
-      return;
+      html = err + seg + '<p class="muted asSub">' + esc(AS.name) + ' is off duty for this roster. Nothing else is needed.</p>';
+    } else {
+      const lines = S.boot.lines || [];
+      const lineChips = lines.length
+        ? lines.map(l => '<button type="button" class="opt' + (l === AS.line ? ' on' : '') + '" data-act="asLine" data-v="' + esc(l) + '">' + esc(l) + '</button>').join('')
+        : '<p class="muted">No production lines yet. Add them in the Google Sheet.</p>';
+      html = err + seg + '<div class="as-h">Production line</div><div class="opts">' + lineChips + '</div>' +
+        (AS.line ? lineTasksBlock() : '') + shiftBlock() + taskBlock() +
+        (AS.saved ? '<div style="text-align:center;margin-top:14px"><button type="button" class="link danger" data-act="asRemove">Remove from roster</button></div>' : '');
     }
-    const lines = S.boot.lines || [], shifts = shiftList();
+    sb.innerHTML = html;
+    Object.keys(keep).forEach(id => { const el = document.getElementById(id); if (el) el.value = keep[id]; });
+  }
+
+  /* Inline edit row used for line tasks and general tasks. */
+  function editRow() {
+    return '<div class="tk-edit"><input id="teVal" class="search" value="' + esc(AS.edit.value) + '" maxlength="120" aria-label="Task name">' +
+      '<div class="tk-edit-b"><button type="button" class="mini" data-act="teCancel">Cancel</button>' +
+      (AS.edit.old ? '<button type="button" class="mini danger" data-act="teOff">Remove</button>' : '') +
+      '<button type="button" class="mini primary" data-act="teSave">Save</button></div></div>';
+  }
+  function editing(kind, n) { return AS.edit && AS.edit.kind === kind && AS.edit.old === n; }
+
+  function lineTasksBlock() {
+    const names = lineTaskNames(AS.line);
+    const rows = names.map(n => editing('line', n) ? editRow() :
+      '<div class="tk-line"><span class="tk-t">' + esc(n) + '</span><button type="button" class="mini" data-act="ltEdit" data-n="' + esc(n) + '">Edit</button></div>').join('');
+    return '<div class="as-h">Line tasks · ' + esc(AS.line) + '</div>' +
+      '<p class="muted asSub">Everyone on this line does these. They are added to each person automatically.</p>' +
+      '<div class="lt-box">' + (rows || '<p class="muted asSub">No line tasks yet.</p>') +
+      (AS.edit && AS.edit.kind === 'line' && !AS.edit.old ? editRow() : '') +
+      '<div class="as-add"><input id="ltNew" class="search" type="text" placeholder="Add a line task" maxlength="120" aria-label="New line task"><button type="button" class="btn sm ghost" data-act="ltAdd">Add</button></div></div>';
+  }
+
+  function shiftBlock() {
+    const shifts = shiftList();
     const curIdx = shifts.findIndex(s => s.start === AS.start && (s.end || '') === AS.end);
-    const lineChips = lines.length
-      ? lines.map(l => '<button type="button" class="opt' + (l === AS.line ? ' on' : '') + '" data-act="asLine" data-v="' + esc(l) + '">' + esc(l) + '</button>').join('')
-      : '<p class="muted">No production lines yet. Add them in the Google Sheet.</p>';
-    const shiftOpts = '<option value="">Choose a shift</option>' +
-      shifts.map((s, i) => '<option value="' + i + '"' + (i === curIdx ? ' selected' : '') + '>' + (String(s.name).indexOf(s.start) >= 0 ? '' : esc(s.name) + ' · ') + esc(s.start) + '–' + esc(s.end) + '</option>').join('') +
-      (AS.start && curIdx < 0 ? '<option value="-1" selected>' + esc(shiftNameOf(AS.start, AS.end)) + ' (not in the Sheet)</option>' : '');
-    const row = t => {
-      const on = AS.tasks.indexOf(t) >= 0;
-      return '<button type="button" class="task-row' + (on ? ' on' : '') + '" data-act="asTask" data-n="' + esc(t) + '" aria-pressed="' + on + '">' +
-        '<span class="tk-box">' + (on ? svg('check') : '') + '</span><span class="tk-t">' + esc(t) + '</span></button>';
-    };
-    const grp = (title, arr) => arr.length ? '<div class="tk-g">' + esc(title) + '</div>' + arr.map(row).join('') : '';
-    const std = AS.line ? stdTasks(AS.line) : [];
+    const label = !AS.start ? 'Choose a shift' : AS.custom ? 'Custom time · ' + AS.start + '–' + AS.end : shiftNameOf(AS.start, AS.end);
+    let h = '<div class="as-h">Shift</div>' +
+      '<button type="button" class="dd" data-act="shiftToggle" aria-expanded="' + AS.shiftOpen + '"><span>' + esc(label) + '</span>' + svg('chev') + '</button>';
+    if (AS.shiftOpen) {
+      h += '<div class="dd-list">' + (shifts.length
+        ? shifts.map((s, i) => '<button type="button" class="dd-item' + (i === curIdx && !AS.custom ? ' on' : '') + '" data-act="asShift" data-i="' + i + '"><span class="di-n">' + esc(s.name) + '</span><small>' + esc(s.start) + '–' + esc(s.end) + '</small></button>').join('')
+        : '<p class="muted asSub">No shifts in the Google Sheet yet.</p>') + '</div>';
+    }
+    h += '<button type="button" class="link" data-act="customToggle">' + (AS.timeOpen ? 'Hide time editor' : 'Edit this shift time') + '</button>';
+    if (AS.timeOpen) {
+      h += '<div class="time-row"><label>Start<input id="tStart" type="time" value="' + esc(AS.start) + '"></label><label>End<input id="tEnd" type="time" value="' + esc(AS.end) + '"></label></div>' +
+        '<p class="muted asSub">Changes this roster only. The shift in the Google Sheet stays the same.</p>' +
+        '<button type="button" class="btn sm primary" data-act="customApply">Use this time</button>';
+    }
+    return h;
+  }
+
+  function taskBlock() {
     const gen = generalTasks();
-    const extra = AS.tasks.filter(t => gen.indexOf(t) < 0 && std.indexOf(t) < 0);
+    const extra = AS.tasks.filter(t => gen.indexOf(t) < 0);
     const count = AS.tasks.length;
-    const dd = '<button type="button" class="dd" data-act="asTasksToggle" aria-expanded="' + AS.open + '"><span>' +
-      (count ? count + (count === 1 ? ' task' : ' tasks') + ' selected' : 'Choose tasks') + '</span>' + svg('chev') + '</button>' +
-      (AS.open ? '<div class="dd-list">' + grp('General · all lines', gen) + grp(AS.line ? 'Line duty · ' + AS.line : 'Line duty', std) +
-        grp('Other', extra) + (AS.line ? '' : '<p class="muted asSub">Choose a line to see its line duty tasks.</p>') + '</div>' : '') +
-      (count ? '<div class="chips-s">' + AS.tasks.map(t => '<span class="chip-s">' + esc(t) + '</span>').join('') + '</div>' : '');
-    sb.innerHTML = err + seg +
-      '<div class="as-h">Production line</div><div class="opts">' + lineChips + '</div>' +
-      '<div class="as-h">Shift</div><select id="asShiftSel" class="as-sel" data-sel="shift" aria-label="Shift">' + shiftOpts + '</select>' +
-      '<div class="as-h">Tasks</div>' + dd +
-      '<div class="as-add"><input id="asNew" class="search" type="text" placeholder="New general task, e.g. Pallet wrap" maxlength="120" aria-label="New task"><button type="button" class="btn sm ghost" data-act="asAddTask">Add</button></div>' +
-      (AS.saved ? '<div style="text-align:center;margin-top:14px"><button type="button" class="link danger" data-act="asRemove">Remove from roster</button></div>' : '');
+    const row = n => {
+      if (editing('gen', n)) return editRow();
+      const on = AS.tasks.indexOf(n) >= 0;
+      return '<div class="task-row-w"><button type="button" class="task-row' + (on ? ' on' : '') + '" data-act="asTask" data-n="' + esc(n) + '" aria-pressed="' + on + '">' +
+        '<span class="tk-box">' + (on ? svg('check') : '') + '</span><span class="tk-t">' + esc(n) + '</span></button>' +
+        (AS.taskOpen ? '<button type="button" class="mini" data-act="gtEdit" data-n="' + esc(n) + '">Edit</button>' : '') + '</div>';
+    };
+    let h = '<div class="as-h">General tasks</div>' +
+      '<p class="muted asSub">Choose one or more tasks for this person. These are common to all lines.</p>' +
+      '<button type="button" class="dd" data-act="asTasksToggle" aria-expanded="' + AS.taskOpen + '"><span>' +
+      (count ? count + (count === 1 ? ' task' : ' tasks') + ' selected' : 'Choose general tasks') + '</span>' + svg('chev') + '</button>';
+    if (AS.taskOpen) {
+      h += '<div class="dd-list">' + (gen.length ? '<div class="tk-g">General · all lines</div>' + gen.map(row).join('') : '<p class="muted asSub">No general tasks yet.</p>') +
+        (extra.length ? '<div class="tk-g">Other</div>' + extra.map(t => '<div class="task-row-w"><button type="button" class="task-row on" data-act="asTask" data-n="' + esc(t) + '" aria-pressed="true"><span class="tk-box">' + svg('check') + '</span><span class="tk-t">' + esc(t) + '</span></button></div>').join('') : '') +
+        (AS.edit && AS.edit.kind === 'gen' && !AS.edit.old ? editRow() : '') +
+        '<div class="as-add"><input id="gtNew" class="search" type="text" placeholder="Add a general task" maxlength="120" aria-label="New general task"><button type="button" class="btn sm ghost" data-act="gtAdd">Add</button></div></div>';
+    }
+    if (count) h += '<div class="chips-s">' + AS.tasks.map(t => '<span class="chip-s">' + esc(t) + '</span>').join('') + '</div>';
+    return h;
   }
 
   function asMode(v) {
     if (!AS) return;
     AS.mode = v; AS.err = '';
-    if (v === 'off') { AS.line = ''; AS.start = ''; AS.end = ''; AS.tasks = []; }
+    if (v === 'off') { AS.line = ''; AS.start = ''; AS.end = ''; AS.tasks = []; AS.custom = false; }
     asDraw();
   }
 
   function asLine(v) {
     if (!AS || v === AS.line) return;
-    const old = stdTasks(AS.line), keep = AS.tasks.filter(t => old.indexOf(t) < 0);
-    AS.line = v; AS.tasks = uniq(keep.concat(stdTasks(v))); AS.err = '';
+    AS.line = v; AS.edit = null; AS.err = '';
     asDraw();
   }
 
   function asShift(i) {
     const s = shiftList()[i]; if (!AS || !s) return;
-    AS.start = s.start; AS.end = s.end || ''; AS.err = '';
+    AS.start = s.start; AS.end = s.end || ''; AS.custom = false; AS.shiftOpen = false; AS.timeOpen = false; AS.err = '';
+    asDraw();
   }
 
-  function asTasksToggle() { if (AS) { AS.open = !AS.open; asDraw(); } }
+  function customApply() {
+    if (!AS) return;
+    const s = ($('#tStart') || {}).value, e = ($('#tEnd') || {}).value;
+    if (!s || !e || s === e) { AS.err = 'Enter a start and an end time.'; return asDraw(); }
+    AS.start = s; AS.end = e; AS.custom = true; AS.timeOpen = false; AS.shiftOpen = false; AS.err = '';
+    asDraw();
+  }
+
+  function asTasksToggle() { if (AS) { AS.taskOpen = !AS.taskOpen; asDraw(); } }
 
   function asTask(n) {
     if (!AS) return;
@@ -682,21 +742,40 @@
     asDraw();
   }
 
-  /* A new task typed here is saved to the Sheet as a General task, so it appears for every line. */
-  async function asAddTask() {
-    const inp = $('#asNew'), v = ((inp && inp.value) || '').trim();
-    if (!AS) return;
-    if (!v) return toast('Type a task first', true);
-    if (AS.tasks.indexOf(v) < 0) AS.tasks.push(v);
-    AS.err = '';
-    const known = (S.boot.tasks || []).some(t => t.name === v);
-    if (!known) {
-      S.boot.tasks = (S.boot.tasks || []).concat([{ name: v, line: '', status: 'Active' }]);
-      try { await api('taskSave', { name: v, oldName: '', line: '', status: 'Active' }); toast('Saved to General tasks'); }
-      catch (e) { S.boot.tasks = S.boot.tasks.filter(t => t.name !== v); toast('Could not save the task to the Sheet', true); }
-    }
+  function editTask(kind, old) { if (!AS) return; AS.edit = { kind: kind, old: old, value: old }; asDraw(); }
+  function teCancel() { if (AS) { AS.edit = null; asDraw(); } }
+
+  /* Writes one task to the Sheet and to the app's list at once. */
+  async function saveTaskRow(oldName, name, line, status) {
+    const key = oldName || name;
+    S.boot.tasks = (S.boot.tasks || []).filter(t => t.name !== key).concat([{ name: name, line: line, status: status }]);
     asDraw();
-    const n = $('#asNew'); if (n) n.focus();
+    try { await api('taskSave', { name: name, oldName: oldName || '', line: line, status: status }); }
+    catch (e) { handleErr(e); }
+  }
+
+  async function teSave(off) {
+    if (!AS || !AS.edit) return;
+    const el = $('#teVal'), v = ((el && el.value) || '').trim();
+    const kind = AS.edit.kind, old = AS.edit.old || '', line = kind === 'line' ? AS.line : '';
+    const name = v || old;
+    if (!off && !name) return toast('Type a task name', true);
+    if (!off && activeTasks().some(t => t.name === name && (t.line || '') === line && t.name !== old)) return toast('That task already exists', true);
+    AS.edit = null;
+    if (off) AS.tasks = AS.tasks.filter(t => t !== old);
+    else if (old && AS.tasks.indexOf(old) >= 0) AS.tasks[AS.tasks.indexOf(old)] = name;
+    await saveTaskRow(old, name, line, off ? 'Inactive' : 'Active');
+  }
+
+  async function addTask(kind) {
+    if (!AS) return;
+    const el = $(kind === 'line' ? '#ltNew' : '#gtNew'), v = ((el && el.value) || '').trim();
+    const line = kind === 'line' ? AS.line : '';
+    if (!v) return toast('Type a task first', true);
+    if (activeTasks().some(t => t.name === v && (t.line || '') === line)) return toast('That task already exists', true);
+    if (kind === 'gen' && AS.tasks.indexOf(v) < 0) AS.tasks.push(v);
+    if (el) el.value = '';
+    await saveTaskRow('', v, line, 'Active');
   }
 
   function asSave() {
@@ -709,7 +788,8 @@
     }
     if (!AS.line) { AS.err = 'Choose a production line first. Nothing has been saved.'; return asDraw(); }
     if (!AS.start) { AS.err = 'Choose a shift first. Nothing has been saved.'; return asDraw(); }
-    S.ed.asg[AS.name] = { line: AS.line, start: AS.start, end: AS.end, tasks: uniq(AS.tasks.slice()) };
+    if (AS.edit) { AS.err = 'Finish or cancel the task you are editing first.'; return asDraw(); }
+    S.ed.asg[AS.name] = { line: AS.line, start: AS.start, end: AS.end, tasks: uniq(lineTaskNames(AS.line).concat(AS.tasks)) };
     S.ed.off = (S.ed.off || []).filter(o => o.name !== AS.name);
     S.ed.dirty = true; AS = null;
     closeSheet(); renderEditor();
@@ -724,10 +804,6 @@
     closeSheet(); renderEditor();
     toast(n + ' removed from the roster');
   }
-
-  document.addEventListener('change', e => {
-    if (e.target && e.target.id === 'asShiftSel') asShift(Number(e.target.value));
-  });
 
   /* Filter any list in a sheet: rows carry data-tn (lower-case name). */
   function filterRows(q, root) {
@@ -1123,7 +1199,7 @@
     } catch (e) { handleErr(e); }
   }
 
-  /* ---------- what's new: opens by itself once per release ---------- */
+  /* ---------- what's new (once per release, after a refresh) ---------- */
   function whatsNew() {
     const note = (window.KR_NOTES || [])[0];
     if (!note || store.get('seen') === window.KR_VERSION) return;
@@ -1133,23 +1209,55 @@
       '<button class="btn primary block" data-act="closeSheet">Got it</button>');
   }
 
-  /* Updates install by themselves: the new version takes over and the page reloads (after a save if the editor has changes). */
+  /* ---------- new version: a popup with What's new and a Refresh button ---------- */
+  async function checkNewVersion() {
+    try {
+      const txt = await (await fetch('version.js', { cache: 'no-store' })).text();
+      const box = {}; new Function('self', txt)(box);
+      const v = box.KR_VERSION, note = (box.KR_NOTES || [])[0] || {};
+      if (!v || v === window.KR_VERSION) return;
+      if (S.updateInfo && S.updateInfo.v === v) return;
+      S.updateInfo = { v: v, items: note.items || [] };
+      if (!S.updateShown && !$('#modalRoot .sheet')) { S.updateShown = true; showUpdate(); }
+      else if (S.view === 'app' && !S.ed) render();
+    } catch (_) { }
+  }
+
+  function showUpdate() {
+    const info = S.updateInfo; if (!info) return;
+    const items = (info.items || []).map(i => '<li>' + esc(i) + '</li>').join('');
+    openSheet('New version available',
+      '<p class="muted" style="margin:0 0 10px">The app has been updated. Refresh to use the latest version. Your data and PIN are kept.</p>' +
+      '<p><b>What’s new</b></p><div class="notes-box"><ul class="notes">' + items + '</ul></div>',
+      '<button class="btn primary block" data-act="updateNow">Refresh now</button>');
+  }
+
+  /* Only this button activates the new version; the page then reloads once. */
+  function updateNow() {
+    if (S.ed && S.ed.dirty) return toast('Save your roster first, then refresh', true);
+    if (S.updateInfo) store.set('seen', S.updateInfo.v);
+    S.updateInfo = null; S.updateShown = true;
+    closeSheet();
+    const w = S.reg && S.reg.waiting;
+    if (w) w.postMessage({ type: 'SKIP_WAITING' });
+    setTimeout(() => location.reload(), 800);
+  }
+
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
-    const activate = w => { if (w) w.postMessage({ type: 'SKIP_WAITING' }); };
     navigator.serviceWorker.register('sw.js').then(reg => {
-      if (reg.waiting && navigator.serviceWorker.controller) activate(reg.waiting);
+      S.reg = reg;
+      if (reg.waiting && navigator.serviceWorker.controller) checkNewVersion();
       reg.addEventListener('updatefound', () => {
         const w = reg.installing; if (!w) return;
-        w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) activate(w); });
+        w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) checkNewVersion(); });
       });
+      const poll = () => { if (document.visibilityState === 'visible') reg.update().catch(() => { }); };
+      document.addEventListener('visibilitychange', poll);
+      setInterval(poll, 15 * 60 * 1000);
     }).catch(() => { });
     let reloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (reloaded) return; reloaded = true;
-      if (S.ed && S.ed.dirty) { S.reloadPending = true; return toast('A new version is ready. It loads after you save.'); }
-      location.reload();
-    });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
   }
 
   /* ---------- actions (one map, used by the delegated click handler) ---------- */
@@ -1183,7 +1291,17 @@
     asTask: el => asTask(el.dataset.n),
     asMode: el => asMode(el.dataset.v),
     asTasksToggle: () => asTasksToggle(),
-    asAddTask: () => asAddTask(),
+    shiftToggle: () => { if (AS) { AS.shiftOpen = !AS.shiftOpen; asDraw(); } },
+    customToggle: () => { if (AS) { AS.timeOpen = !AS.timeOpen; asDraw(); } },
+    customApply: () => customApply(),
+    ltEdit: el => editTask('line', el.dataset.n),
+    gtEdit: el => editTask('gen', el.dataset.n),
+    ltAdd: () => addTask('line'),
+    gtAdd: () => addTask('gen'),
+    teSave: () => teSave(false),
+    teOff: () => teSave(true),
+    teCancel: () => teCancel(),
+    updateNow: () => updateNow(),
     asSave: () => asSave(),
     asRemove: () => asRemove(),
     pickEdDate: () => pickEdDate(),
